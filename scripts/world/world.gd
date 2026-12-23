@@ -2,18 +2,19 @@ class_name World
 extends Node2D
 ## Runs a fight: spawns waves, tracks Dread and score, resolves hits.
 
-signal wave_started(number: int, hint: String)
+signal wave_started(number: int)
+signal boon_offered(ids: Array[String])
 signal finished(won: bool)
 signal score_changed(score: int)
 signal life_changed(hp: int)
 
-const FIELD := Rect2(48, 112, 1184, 568)
+const FIELD := Rect2(48, 150, 1184, 530)
 const GATE_HALF_WIDTH := 58.0
 const GATE_DEPTH := 34.0
 const GATES: Array[Vector2] = [
-	Vector2(640, 78), Vector2(1266, 396), Vector2(640, 714), Vector2(14, 396)]
+	Vector2(640, 116), Vector2(1266, 415), Vector2(640, 714), Vector2(14, 415)]
 const DREAD_DECAY := 0.034
-const SPARED_PER_HEAL := 3
+const SAMPLE_EVERY := 0.5 ## Seconds between points on the results graph.
 
 @export var player_scene: PackedScene
 @export var enemy_scene: PackedScene
@@ -27,7 +28,10 @@ var wave := 0
 var kills := 0
 var executed := 0
 var spared := 0
+var close_calls := 0
 var warlord_ran := false
+var boons: Array[String] = []
+var nerve_history := PackedFloat32Array() ## Average nerve over the fight.
 var running := false
 
 var _enemies: Array[Enemy] = []
@@ -36,7 +40,12 @@ var _bolts: Array[Bolt] = [] ## Object pool: arrows are reused, not recreated.
 var _spawn_wait := 0.0
 var _wave_wait := 0.0
 var _shake := 0.0
-var _freeze_until := 0
+var _freeze_left := 0.0
+var _slow_left := 0.0
+var _boon_due := false
+var _choosing := false
+var _sample_wait := 0.0
+var _mercy := 0
 
 @onready var fx: Fx = $Fx
 @onready var stains: Stains = $Stains
@@ -76,7 +85,37 @@ func clear() -> void:
 	kills = 0
 	executed = 0
 	spared = 0
+	close_calls = 0
 	warlord_ran = false
+	boons.clear()
+	nerve_history.clear()
+	_boon_due = false
+	_choosing = false
+	_mercy = 0
+
+
+func has_boon(id: String) -> bool:
+	return id in boons
+
+
+func take_boon(id: String) -> void:
+	boons.append(id)
+	_choosing = false
+	_wave_wait = 0.6
+	Sfx.play("boon", -4.0, 0.0)
+	if id == "COAT":
+		player.max_hp += 2
+		player.hp += 2
+		life_changed.emit(player.hp)
+
+
+func spared_per_heal() -> int:
+	return 2 if has_boon("MERCIFUL") else 3
+
+
+## Enemies spared since the last recovered life.
+func mercy() -> int:
+	return _mercy
 
 
 func enemies() -> Array[Enemy]:
@@ -100,7 +139,7 @@ func may_attack(who: Enemy) -> bool:
 	for enemy in _enemies:
 		if enemy.is_attacking():
 			busy += 1
-	return busy < (3 if wave >= 5 else 2)
+	return busy < (2 if wave < 4 else 3 if wave < 8 else 4)
 
 
 func spawn_bolt(at: Vector2, dir: Vector2) -> void:
@@ -121,13 +160,18 @@ func _free_bolt() -> Bolt:
 
 # --- Player actions ---------------------------------------------------------
 
-func player_slash(who: Player, angle: float, spread: float, reach: float) -> void:
+func player_slash(who: Player, angle: float, spread: float, reach: float, heavy: bool) -> void:
+	var damage := 1
+	if heavy and has_boon("HEAVY"):
+		damage = 2
+	if has_boon("CORNER") and who.hp <= 2:
+		damage += 1
 	var facing := Vector2.from_angle(angle)
 	for enemy: Enemy in _enemies.duplicate():
 		var to := enemy.global_position - who.global_position
 		var in_reach := to.length() < reach + 16.0 * enemy.stats.size
 		if in_reach and (to.length() < 30.0 or absf(facing.angle_to(to)) < spread):
-			enemy.take_hit(1, to.normalized(), 330.0)
+			enemy.take_hit(damage, to.normalized(), 480.0 if heavy else 330.0, heavy)
 	for bolt in _bolts:
 		if bolt.visible and not bolt.deflected:
 			var to := bolt.global_position - who.global_position
@@ -149,6 +193,12 @@ func player_roar(who: Player, radius: float) -> void:
 			enemy.velocity = away.normalized() * 340.0 / enemy.stats.size
 
 
+func frighten_near(at: Vector2, radius: float, amount: float) -> void:
+	for enemy in _enemies:
+		if enemy.global_position.distance_to(at) < radius:
+			enemy.frighten(amount)
+
+
 # --- Events -----------------------------------------------------------------
 
 func on_player_hurt(who: Player) -> void:
@@ -158,6 +208,23 @@ func on_player_hurt(who: Player) -> void:
 	Sfx.play("hurt")
 	shake(12.0)
 	freeze(90)
+
+
+## The player dashed through an attack that would have landed.
+func on_close_call(who: Player) -> void:
+	close_calls += 1
+	dread = minf(1.0, dread + 0.07)
+	fx.word(who.global_position, tr("W_CLOSE"), Game.GOLD, 20)
+	fx.ring(who.global_position + Vector2(0, -24), 60.0, Game.GOLD, 0.35)
+	Sfx.play("deflect", -9.0, 0.02)
+	slow(260)
+
+
+func on_blocked(enemy: Enemy, dir: Vector2) -> void:
+	fx.burst(enemy.global_position - dir * 16.0, -dir, 6, Game.GOLD)
+	fx.word(enemy.global_position, tr("W_BLOCKED"), Color(Game.BONE, 0.8), 16)
+	Sfx.play("block", -6.0)
+	shake(2.0)
 
 
 func on_enemy_hit(enemy: Enemy, dir: Vector2) -> void:
@@ -173,35 +240,42 @@ func on_enemy_killed(enemy: Enemy, dir: Vector2) -> void:
 	dread = minf(1.0, dread + (0.2 if was_broken else 0.11))
 	if was_broken:
 		executed += 1
-		_award(enemy.global_position, roundi(enemy.stats.score * 0.5), "dread", Game.BLOOD)
+		_award(enemy.global_position, roundi(enemy.stats.score * 0.5), tr("W_DREAD"), Game.BLOOD)
 	else:
 		_award(enemy.global_position, enemy.stats.score, "", Game.BONE)
 	fx.burst(enemy.global_position, dir, 18, Game.BLOOD, 340.0)
 	stains.add(enemy.global_position, dir)
+	stains.drop_mask(enemy.global_position + dir * 30.0)
 	Sfx.play("kill", -2.0)
 	shake(7.0)
 	freeze(60)
 	_remove(enemy)
 	# Seeing a friend die is frightening. Seeing a leader die is worse.
+	var seen_from := 170.0 * sqrt(enemy.stats.presence)
+	if has_boon("EXAMPLE"):
+		seen_from = INF
 	for other in _enemies:
-		if other.global_position.distance_to(enemy.global_position) < 170.0 * sqrt(enemy.stats.presence):
+		if other.global_position.distance_to(enemy.global_position) < seen_from:
 			other.frighten(0.1 + 0.13 * enemy.stats.presence)
 
 
 func on_enemy_broke(enemy: Enemy) -> void:
-	fx.word(enemy.global_position, "broken", Game.FEAR, 22)
+	fx.word(enemy.global_position, tr("W_BROKEN"), Game.FEAR, 22)
+	stains.drop_sword(enemy.global_position)
 	Sfx.play("break", -5.0)
 
 
 func on_enemy_escaped(enemy: Enemy) -> void:
 	spared += 1
+	_mercy += 1
 	var inside := enemy.global_position.clamp(FIELD.position + Vector2(50, 90), FIELD.end - Vector2(50, 30))
-	_award(inside, roundi(enemy.stats.score * 1.5), "spared", Game.FEAR)
+	_award(inside, roundi(enemy.stats.score * 1.5), tr("W_SPARED"), Game.FEAR)
 	Sfx.play("spare", -7.0)
-	if spared % SPARED_PER_HEAL == 0 and player.hp > 0 and player.hp < Player.MAX_HP:
+	if _mercy >= spared_per_heal() and player.hp > 0 and player.hp < player.max_hp:
+		_mercy = 0
 		player.heal()
 		life_changed.emit(player.hp)
-		fx.word(player.global_position, "+1 life", Game.GOLD, 22)
+		fx.word(player.global_position, tr("W_LIFE"), Game.GOLD, 22)
 	if enemy.stats.style == EnemyStats.Style.BOSS:
 		warlord_ran = true
 	_remove(enemy)
@@ -213,30 +287,46 @@ func shake(amount: float) -> void:
 
 ## Stops time for a moment so that hits feel heavy (applied in main.gd).
 func freeze(msec: int) -> void:
-	_freeze_until = maxi(_freeze_until, Time.get_ticks_msec() + msec)
+	_freeze_left = maxf(_freeze_left, msec / 1000.0)
 
 
-func is_frozen() -> bool:
-	return Time.get_ticks_msec() < _freeze_until
+func slow(msec: int) -> void:
+	_slow_left = maxf(_slow_left, msec / 1000.0)
+
+
+func time_speed() -> float:
+	if _freeze_left > 0.0:
+		return 0.05
+	return 0.3 if _slow_left > 0.0 else 1.0
 
 
 # --- Internals --------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	var real_delta := delta / Engine.time_scale
+	_freeze_left -= real_delta
+	_slow_left -= real_delta
 	_shake = lerpf(_shake, 0.0, minf(1.0, 9.0 * delta))
-	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
+	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake if Game.shake else Vector2.ZERO
+	# The hall darkens as Dread grows.
+	$Dark.color = Color.WHITE.lerp(Color(0.82, 0.72, 0.76), dread)
 
 
 func _physics_process(delta: float) -> void:
 	if not running:
 		return
-	dread = maxf(0.0, dread - DREAD_DECAY * delta)
+	dread = maxf(0.0, dread - DREAD_DECAY * (0.5 if has_boon("MEMORY") else 1.0) * delta)
+	_sample_nerve(delta)
 	if not _queue.is_empty():
 		_spawn_wait -= delta
 		if _spawn_wait <= 0.0:
 			_spawn_wait = 0.28
 			_spawn(_queue.pop_front())
-	elif _enemies.is_empty():
+	elif _enemies.is_empty() and _boon_due:
+		_boon_due = false
+		_choosing = true
+		boon_offered.emit(Boons.offer(boons))
+	elif _enemies.is_empty() and not _choosing:
 		_wave_wait -= delta
 		if _wave_wait <= 0.0:
 			if wave >= Waves.LIST.size():
@@ -245,16 +335,28 @@ func _physics_process(delta: float) -> void:
 				_next_wave()
 
 
+func _sample_nerve(delta: float) -> void:
+	_sample_wait -= delta
+	if _sample_wait > 0.0 or _enemies.is_empty():
+		return
+	_sample_wait = SAMPLE_EVERY
+	var total := 0.0
+	for enemy in _enemies:
+		total += enemy.nerve
+	nerve_history.append(total / _enemies.size())
+
+
 func _next_wave() -> void:
 	var data := Waves.LIST[wave]
 	wave += 1
+	_boon_due = wave in Boons.OFFER_AFTER
 	_wave_wait = 1.6
 	_spawn_wait = 1.0
-	for type: String in data.spawn:
-		for i in data.spawn[type]:
+	for type: String in data:
+		for i in data[type]:
 			_queue.append(type)
 	Sfx.play("gong", -3.0, 0.0)
-	wave_started.emit(wave, data.hint)
+	wave_started.emit(wave)
 
 
 func _spawn(type: String) -> void:
@@ -273,6 +375,8 @@ func _spawn(type: String) -> void:
 func _remove(enemy: Enemy) -> void:
 	_enemies.erase(enemy)
 	enemy.queue_free()
+	if _enemies.is_empty() and _queue.is_empty():
+		slow(450) # Let the last blow of a wave land.
 	if enemy.stats.style == EnemyStats.Style.BOSS:
 		# Without the Warlord nobody wants to fight.
 		dread = 1.0

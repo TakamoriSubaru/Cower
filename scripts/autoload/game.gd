@@ -11,22 +11,48 @@ const FEAR := Color("7fb8d0")
 const SAVE_PATH := "user://unnerve.cfg"
 
 var best_score := 0
-var volume := 0.8
+var music_volume := 0.7
+var sound_volume := 0.8
+var shake := true
+var language := "en"
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_bind_inputs()
+	for bus: String in ["Music", "Sound"]:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	language = "id" if OS.get_locale_language() == "id" else "en"
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		best_score = cfg.get_value("save", "best_score", 0)
-		volume = cfg.get_value("settings", "volume", 0.8)
-	set_volume(volume)
+		music_volume = cfg.get_value("settings", "music", music_volume)
+		sound_volume = cfg.get_value("settings", "sound", sound_volume)
+		shake = cfg.get_value("settings", "shake", shake)
+		language = cfg.get_value("settings", "language", language)
+	set_music(music_volume)
+	set_sound(sound_volume)
+	TranslationServer.set_locale(language)
 
 
-func set_volume(value: float) -> void:
-	volume = clampf(value, 0.0, 1.0)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+func set_music(value: float) -> void:
+	music_volume = value
+	_set_bus("Music", value)
+
+
+func set_sound(value: float) -> void:
+	sound_volume = value
+	_set_bus("Sound", value)
+
+
+func _set_bus(bus: String, value: float) -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus), linear_to_db(maxf(value, 0.0001)))
+
+
+func toggle_language() -> void:
+	language = "en" if language == "id" else "id"
+	TranslationServer.set_locale(language)
 
 
 ## Returns true when this is a new best.
@@ -40,7 +66,10 @@ func submit_score(score: int) -> bool:
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("save", "best_score", best_score)
-	cfg.set_value("settings", "volume", volume)
+	cfg.set_value("settings", "music", music_volume)
+	cfg.set_value("settings", "sound", sound_volume)
+	cfg.set_value("settings", "shake", shake)
+	cfg.set_value("settings", "language", language)
 	cfg.save(SAVE_PATH)
 
 

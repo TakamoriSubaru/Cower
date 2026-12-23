@@ -14,10 +14,11 @@ extends RefCounted
 ## (Flyweight pattern).
 
 const INPUTS := ["vigor", "company", "dread"]
+## Translation keys, see locale/text.csv.
 const LABELS := {
-	"vigor": ["dying", "wounded", "healthy"],
-	"company": ["alone", "a few", "a crowd"],
-	"dread": ["calm", "uneasy", "horrified"],
+	"vigor": ["V0", "V1", "V2"], # dying, wounded, healthy
+	"company": ["C0", "C1", "C2"], # alone, a few, a crowd
+	"dread": ["D0", "D1", "D2"], # calm, uneasy, horrified
 }
 ## Triangular sets: [left foot, peak, right foot]. Outer feet go past 0..1 so
 ## that the extremes have full membership. Neighbours always sum to 1.
@@ -87,7 +88,7 @@ func explain(vigor: float, company: float, dread: float) -> Array[Dictionary]:
 				var strength := v[i] * c[j] * d[k]
 				if strength > 0.0:
 					fired.append({
-						"text": "%s, %s, %s" % [LABELS.vigor[i], LABELS.company[j], LABELS.dread[k]],
+						"labels": [LABELS.vigor[i], LABELS.company[j], LABELS.dread[k]],
 						"strength": strength,
 						"nerve": RULES[i][j][k],
 					})

@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-title = "Bow"
+title = "BOW"
 style = 1
 max_hp = 2
 speed = 120.0

@@ -1,0 +1,128 @@
+keys,en,id
+TAGLINE,"They have the numbers. You have their attention.","Mereka menang jumlah. Kamu menang nyali."
+PLAY,Fight,Bertarung
+HOW,How to play,Cara bermain
+SETTINGS,Settings,Pengaturan
+QUIT,Quit,Keluar
+BACK,Back,Kembali
+RESUME,Resume,Lanjutkan
+RESTART,Restart,Ulangi
+TO_TITLE,Title screen,Layar utama
+AGAIN,Fight again,Bertarung lagi
+PAUSED,Paused,Jeda
+BEST,"Best score  %d","Skor terbaik  %d"
+NEW_BEST,new best,rekor baru
+MUSIC,Music,Musik
+SOUND,Sound,Suara
+SHAKE_ON,Screen shake: on,Guncangan layar: aktif
+SHAKE_OFF,Screen shake: off,Guncangan layar: mati
+FULL_ON,Fullscreen: on,Layar penuh: aktif
+FULL_OFF,Fullscreen: off,Layar penuh: mati
+LANGUAGE,Language: English,Bahasa: Indonesia
+HOW_TITLE,Read their faces,Baca wajah mereka
+MOOD_0,Furious,Murka
+MOOD_1,Steady,Tenang
+MOOD_2,Shaken,Goyah
+MOOD_3,Broken,Hancur
+MOOD_0_TEXT,Charges you and swings fast. Split it from its friends.,Menyerbu dan menebas cepat. Pisahkan dia.
+MOOD_1_TEXT,Circles and waits for an opening.,Mengitarimu sambil menunggu celah.
+MOOD_2_TEXT,Backs away. Aims badly. Fights only if cornered.,Mundur dan meleset. Hanya melawan jika terpojok.
+MOOD_3_TEXT,Drops its weapon and runs. You decide its fate.,Buang senjata lalu lari. Nasibnya di tanganmu.
+CHOICE_SPARE,"Let it run: spare enough of them and you recover a life.","Biarkan lari: ampuni cukup banyak dan nyawamu pulih."
+CHOICE_KILL,"Cut it down: Dread rises and the rest lose their nerve.","Habisi: Teror naik dan sisanya kehilangan nyali."
+KEYS_MOVE,"WASD  move","WASD  gerak"
+KEYS_SLASH,"Left click  slash, third hit is heavy","Klik kiri  tebas, tebasan ketiga berat"
+KEYS_DASH,"Space  dash through attacks","Spasi  menerobos serangan"
+KEYS_ROAR,"Right click  roar","Klik kanan  mengaum"
+KEYS_MIND,"Tab  read minds","Tab  baca pikiran"
+KEYS_PAUSE,"Esc  pause","Esc  jeda"
+DREAD,Dread,Teror
+MERCY,mercy,ampun
+WAVE_OF,"wave %d of %d","gelombang %d dari %d"
+KEY_DASH,Space,Spasi
+KEY_ROAR,R-click,Klik kanan
+WAVE_1,Three Fools,Tiga Orang Bodoh
+WAVE_2,Their Friends,Teman-Temannya
+WAVE_3,Archers,Para Pemanah
+WAVE_4,The Wall,Tembok
+WAVE_5,The Captain,Sang Kapten
+WAVE_6,True Believers,Kaum Fanatik
+WAVE_7,Discipline,Disiplin
+WAVE_8,No Fear,Tanpa Takut
+WAVE_9,Two Banners,Dua Panji
+WAVE_10,The Warlord,Sang Panglima
+HINT_1,"WASD to move. Left click to slash. Space to dash through an attack.","WASD untuk gerak. Klik kiri untuk menebas. Spasi untuk menerobos serangan."
+HINT_2,"When one breaks, choose: let it run, or cut it down.","Saat ada yang hancur, pilih: biarkan lari atau habisi."
+HINT_3,"Slash an arrow to send it back.","Tebas anak panah untuk mengembalikannya."
+HINT_4,"Shields stop your blade. Scare them until they lower it, or land the third hit.","Perisai menahan pedangmu. Takuti sampai turun, atau kenai tebasan ketiga."
+HINT_5,"A captain keeps the others brave. Take him first.","Kapten menjaga nyali yang lain. Habisi dia dulu."
+HINT_6,"Zealots feed on fear. The more you are dreaded, the harder they fight.","Kaum fanatik hidup dari rasa takut. Makin ditakuti, makin ganas mereka."
+HINT_7,"Right click to roar. A frightened wall is no wall.","Klik kanan untuk mengaum. Tembok yang takut bukan lagi tembok."
+HINT_8,"Your reputation is working against you. Mind the Dread.","Reputasimu jadi bumerang. Perhatikan Teror."
+HINT_9,"Press Tab to see exactly what they feel.","Tekan Tab untuk melihat persis apa yang mereka rasakan."
+HINT_10,"Even he can be made to run.","Dia pun bisa dibuat lari."
+BLADE,Blade,Pedang
+BOW,Archer,Pemanah
+SHIELD,Shield,Perisai
+CAPTAIN,Captain,Kapten
+ZEALOT,Zealot,Fanatik
+WARLORD,The Warlord,Sang Panglima
+W_BROKEN,broken,hancur
+W_RALLIED,rallied,bangkit
+W_SPARED,spared,diampuni
+W_DREAD,dread,teror
+W_BLOCKED,blocked,tertahan
+W_GUARD,guard broken,pertahanan jebol
+W_CLOSE,close call,nyaris
+W_LIFE,+1 life,+1 nyawa
+BOON_TITLE,What will they say about you?,Apa kata mereka tentangmu?
+BOON_SUB,Choose one rumour. By the next wave it is true.,Pilih satu rumor. Di gelombang berikutnya jadi nyata.
+LUNGS,Hear Him from the Hills,Terdengar dari Bukit
+LUNGS_TEXT,Your roar reaches much further.,Aumanmu menjangkau jauh lebih luas.
+BREATH,He Never Goes Quiet,Tak Pernah Diam
+BREATH_TEXT,Your roar returns a third sooner.,Auman pulih sepertiga lebih cepat.
+MEMORY,Nobody Forgets,Tak Ada yang Lupa
+MEMORY_TEXT,Dread fades half as fast.,Teror memudar dua kali lebih lambat.
+MERCIFUL,He Lets You Live,Dia Membiarkanmu Hidup
+MERCIFUL_TEXT,You recover a life for every two spared.,Satu nyawa pulih tiap dua musuh diampuni.
+HEAVY,Three Cuts,Tiga Tebasan
+HEAVY_TEXT,Your third hit does double damage.,Tebasan ketiga memberi luka ganda.
+FEET,Faster Than Arrows,Lebih Cepat dari Panah
+FEET_TEXT,Your dash returns much sooner.,Terobosan pulih jauh lebih cepat.
+COAT,He Did Not Bleed,Tak Setetes Darah
+COAT_TEXT,Two more lives to lose.,Dua nyawa tambahan.
+GHOST,He Walks Through Men,Menembus Manusia
+GHOST_TEXT,Dashing through enemies frightens them.,Menerobos musuh membuat mereka takut.
+EXAMPLE,Everyone Saw It,Semua Melihatnya
+EXAMPLE_TEXT,Each death frightens the whole hall.,Setiap kematian menakuti seisi aula.
+CORNER,Worse When Hurt,Makin Terluka Makin Buas
+CORNER_TEXT,"With two lives or fewer, every hit does extra damage.","Dengan dua nyawa atau kurang, setiap tebasan lebih sakit."
+END_LOST,You Fell,Kamu Tumbang
+END_LOST_TEXT,"They were braver than you hoped. You reached wave %d.","Nyali mereka lebih besar dari dugaanmu. Kamu sampai gelombang %d."
+END_MERCIFUL,The Merciful,Sang Pengampun
+END_BUTCHER,The Butcher,Sang Jagal
+END_UNNERVING,The Unnerving,Sang Peneror
+END_RAN,The Warlord dropped his sword and ran.,Sang Panglima menjatuhkan pedangnya lalu lari.
+END_STOOD,The Warlord died on his feet.,Sang Panglima gugur tanpa mundur.
+STAT_KILLED,killed,dibunuh
+STAT_EXECUTED,cut down running,dihabisi saat lari
+STAT_SPARED,spared,diampuni
+STAT_CLOSE,close calls,nyaris kena
+GRAPH,How brave they felt,Seberapa berani mereka
+MIND_VIGOR,health,kesehatan
+MIND_COMPANY,friends nearby,teman di dekatnya
+MIND_DREAD,dread,teror
+MIND_FED,"dread, fed on","teror, dinikmati"
+MIND_RULES,strongest rules,aturan terkuat
+MIND_NERVE,nerve,nyali
+MIND_AVERAGE,average of all rules,rata-rata semua aturan
+MIND_COURAGE,"%+d courage","%+d keberanian"
+V0,dying,sekarat
+V1,wounded,terluka
+V2,healthy,sehat
+C0,alone,sendiri
+C1,a few,beberapa
+C2,a crowd,ramai
+D0,calm,tenang
+D1,uneasy,resah
+D2,horrified,ngeri

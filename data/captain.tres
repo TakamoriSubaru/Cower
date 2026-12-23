@@ -4,7 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-title = "Captain"
+title = "CAPTAIN"
+gear = 1
 max_hp = 7
 speed = 120.0
 courage = 14.0

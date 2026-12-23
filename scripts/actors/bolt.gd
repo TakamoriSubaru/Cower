@@ -33,6 +33,7 @@ func _physics_process(delta: float) -> void:
 		for enemy in world.enemies():
 			if enemy.global_position.distance_to(position) < 26.0 * enemy.stats.size:
 				enemy.take_hit(2, direction, 260.0)
+				world.frighten_near(position, 120.0, 0.12)
 				retire()
 				return
 	elif world.player.global_position.distance_to(position) < 19.0:

@@ -9,14 +9,15 @@ A one-room arena fighter where fear is a weapon. Enemies feel brave or scared de
 | Engine | Godot 4.8, GDScript, Compatibility renderer |
 | Genre | 2D top-down action |
 | Platforms | Web, Windows, Linux |
-| Length | 8 waves, a few minutes |
+| Length | 10 waves, a few minutes |
+| Languages | English, Indonesian |
 | My role | *fill in* |
 | Time to make | *fill in* |
 | Contact | github.com/TakamoriSubaru |
 
 ## Controls
 
-WASD move, left click slash, Space dash, right click roar, Tab read minds, Esc pause.
+WASD move, left click slash (third hit is heavy), Space dash, right click roar, Tab read minds, Esc pause.
 
 ## The main mechanic
 
@@ -35,6 +36,15 @@ health, friends nearby, dread  ->  FuzzyNerve  ->  nerve 0..100  ->  mood  ->  b
 
 This gives the player a choice. Three enemies spared restore one life. Killing one that is running spreads Dread, which scares the rest.
 
+The mood changes the rules of each enemy, not only its speed:
+
+- **Shields** block everything from the front while brave. Scare them and they lower it, or break the guard with a heavy third hit.
+- **Captains** count as three friends, so everyone near them is braver.
+- **Zealots** get the dread input flipped. The more feared you are, the harder they fight.
+- **The Warlord** can be killed, or frightened until he runs.
+
+After waves 2, 4, 6 and 8 you pick one of three upgrades. The results screen graphs how brave the enemies felt over the whole fight.
+
 Press Tab in a fight to see the memberships, the rules that fired and the result, live.
 
 ![Mind View](docs/mind_view.png)
@@ -48,7 +58,10 @@ Press Tab in a fight to see the memberships, the rules that fired and the result
 | `scripts/actors/player.gd` | Movement, slash, dash, roar |
 | `scripts/world/world.gd` | Waves, Dread, score, hits |
 | `scripts/world/waves.gd` | What each wave spawns |
-| `scripts/ui/` | HUD, Mind View, title mask |
+| `scripts/world/boons.gd` | The upgrades |
+| `scripts/main.gd` | Switching between screens |
+| `scripts/ui/` | HUD, Mind View, menus, results graph |
+| `locale/text.csv` | All text, in both languages |
 | `data/*.tres` | Enemy stats, editable in the Inspector |
 
 Patterns used: Flyweight (one fuzzy system shared by every enemy), Object Pool (arrows and sound players), Observer (signals from World to HUD), State (enemy moods and actions, game screens), and data-driven enemy types.

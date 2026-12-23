@@ -2,8 +2,8 @@ config_version=5
 
 [application]
 config/name="Unnerve"
-config/description="A one-room arena fighter where fear is a weapon."
-config/version="1.0"
+config/description="They have the numbers. You have their attention."
+config/version="2.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -19,6 +19,10 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
+
+[internationalization]
+locale/translations=PackedStringArray("res://locale/text.en.translation", "res://locale/text.id.translation")
+locale/fallback="en"
 
 [layer_names]
 2d_physics/layer_1="walls"

@@ -4,11 +4,11 @@
 
 [resource]
 script = ExtResource("1")
-title = "The Warlord"
+title = "WARLORD"
 style = 2
-max_hp = 32
+max_hp = 44
 speed = 125.0
-courage = 1.0
+courage = 6.0
 presence = 4.0
 reach = 128.0
 windup = 0.8

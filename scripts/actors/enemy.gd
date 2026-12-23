@@ -7,7 +7,8 @@ extends CharacterBody2D
 enum Mood { FURIOUS, STEADY, SHAKEN, BROKEN }
 enum Act { MOVE, WINDUP, STRIKE, RECOVER, STAGGER }
 
-const MOOD_NAMES := ["Furious", "Steady", "Shaken", "Broken"]
+const MOOD_NAMES := ["MOOD_0", "MOOD_1", "MOOD_2", "MOOD_3"] ## Translation keys.
+const GUARD_ANGLE := deg_to_rad(75)
 const THINK_EVERY := 0.12
 const FRIEND_RADIUS := 210.0
 const NERVE_SPEED := 85.0 ## How fast feelings change, in points per second.
@@ -43,6 +44,8 @@ var _entering := true
 var _circle_side := 1.0
 var _flash := 0.0
 var _walk := 0.0
+var _guard_broken := 0.0
+var _alert := 0.0 ## Time left showing the mood mark over the head.
 
 
 func _ready() -> void:
@@ -55,6 +58,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_flash -= delta
+	_guard_broken -= delta
+	_alert -= delta
 	_attack_wait -= delta
 	_act_time -= delta
 	_think_wait -= delta
@@ -99,6 +104,8 @@ func _feel() -> void:
 	senses.vigor = float(hp) / stats.max_hp
 	senses.company = clampf(friends / 4.0, 0.0, 1.0)
 	senses.dread = clampf(world.dread + shock, 0.0, 1.0)
+	if stats.feeds_on_fear:
+		senses.dread = 1.0 - senses.dread
 	_target_nerve = clampf(
 		brain.evaluate(senses.vigor, senses.company, senses.dread) + stats.courage, 0.0, 100.0)
 
@@ -124,6 +131,7 @@ func _update_mood() -> void:
 				mood = Mood.SHAKEN
 	if mood == before:
 		return
+	_alert = 0.9
 	if mood == Mood.BROKEN:
 		_act = Act.MOVE
 		_charging = false
@@ -131,7 +139,7 @@ func _update_mood() -> void:
 		world.on_enemy_broke(self)
 	elif before == Mood.BROKEN:
 		_entering = true # Walk back inside before the gates block it again.
-		world.fx.word(global_position, "rallied", Game.BONE)
+		world.fx.word(global_position, tr("W_RALLIED"), Game.BONE)
 
 
 # --- Behaviour --------------------------------------------------------------
@@ -269,9 +277,23 @@ func is_attacking() -> bool:
 
 # --- Taking damage ----------------------------------------------------------
 
-func take_hit(damage: int, dir: Vector2, push := 300.0) -> void:
+## A brave shield bearer stops anything from the front. A scared one lowers it.
+func is_guarding() -> bool:
+	return stats.gear == EnemyStats.Gear.SHIELD and mood <= Mood.STEADY \
+		and _guard_broken <= 0.0 and _act == Act.MOVE
+
+
+func take_hit(damage: int, dir: Vector2, push := 300.0, heavy := false) -> void:
 	if hp <= 0:
 		return
+	if is_guarding() and absf(_face.angle_to(-dir)) < GUARD_ANGLE:
+		velocity = dir * push * 0.6
+		frighten(0.06)
+		if not heavy:
+			world.on_blocked(self, dir)
+			return
+		_guard_broken = 2.0
+		world.fx.word(global_position, tr("W_GUARD"), Game.GOLD)
 	var is_boss := stats.style == EnemyStats.Style.BOSS
 	hp = 0 if mood == Mood.BROKEN and not is_boss else maxi(hp - damage, 0)
 	_flash = 0.12
@@ -312,13 +334,15 @@ func _draw() -> void:
 	var weapon_behind := _face.y < -0.2
 	if weapon_behind:
 		_draw_weapon()
-	if stats.title == "Captain":
+	if stats.gear == EnemyStats.Gear.BANNER:
 		_draw_banner()
 	Ink.cloak(self, 15.0, 33.0, -velocity.x * 0.03, _walk * 2.0, stats.cloak if _flash <= 0.0 else Color.WHITE)
 	_draw_mask(color)
 	if not weapon_behind:
 		_draw_weapon()
 	draw_set_transform(Vector2.ZERO)
+	if _alert > 0.0:
+		_draw_alert(color)
 
 	if _act == Act.STRIKE and stats.style != EnemyStats.Style.RANGED and not _charging:
 		var fade := clampf(_act_time / 0.14, 0.0, 1.0)
@@ -361,6 +385,9 @@ func _draw_mask(color: Color) -> void:
 	var c := Vector2(0, -37) + _face * Vector2(4.0, 2.5)
 	Ink.shape(self, PackedVector2Array([c + Vector2(-8.5, -7), c + Vector2(0, -9.5), c + Vector2(8.5, -7),
 		c + Vector2(7, 4), c + Vector2(0, 10), c + Vector2(-7, 4)]), Game.BONE.lerp(color, 0.35), 2.0)
+	if stats.feeds_on_fear:
+		# Zealots paint a red stripe across the mask.
+		draw_line(c + Vector2(0, -8), c + Vector2(0, 8), Game.BLOOD, 3.5, true)
 	# The face tells you the mood before you read any number.
 	var fear := clampf((52.0 - nerve) / 35.0, 0.0, 1.0)
 	var rage := clampf((nerve - 62.0) / 18.0, 0.0, 1.0)
@@ -397,6 +424,33 @@ func _draw_weapon() -> void:
 	elif mood == Mood.SHAKEN:
 		swing = 0.25 # Holds the sword out as a guard.
 	Ink.sword(self, hand, angle + swing, 36.0, Color("a9a6ad"))
+	if stats.gear == EnemyStats.Gear.SHIELD:
+		_draw_shield()
+	elif stats.gear == EnemyStats.Gear.FLAIL:
+		Ink.sword(self, hand - _face.orthogonal() * 14.0, angle - swing, 32.0, Color("d9b0a0"))
+
+
+## Mark over the head when the mood changes.
+func _draw_alert(color: Color) -> void:
+	var at := Vector2(0, -92.0 * stats.size - 6.0 * ease(_alert / 0.9, 3.0))
+	var fade := Color(color, minf(1.0, _alert * 4.0))
+	if mood == Mood.FURIOUS:
+		Ink.shape(self, PackedVector2Array([at + Vector2(-4, -13), at + Vector2(4, -13), at + Vector2(2, 2), at + Vector2(-2, 2)]), fade, 2.0)
+		Ink.dot(self, at + Vector2(0, 8), 3.0, fade)
+	elif mood >= Mood.SHAKEN:
+		Ink.shape(self, PackedVector2Array([at + Vector2(0, -12), at + Vector2(6, 0), at + Vector2(4, 6), at + Vector2(-4, 6), at + Vector2(-6, 0)]), fade, 2.0)
+
+
+func _draw_shield() -> void:
+	var up := is_guarding()
+	var at := Vector2(_face.x * 15.0, -18.0 + _face.y * 7.0) if up else Vector2(-13.0, -9.0)
+	var wide := (0.55 + 0.45 * absf(_face.y)) if up else 0.8
+	var rim := PackedVector2Array()
+	for p: Vector2 in [Vector2(-13, -15), Vector2(0, -19), Vector2(13, -15), Vector2(12, 4), Vector2(0, 18), Vector2(-12, 4)]:
+		rim.append(at + p * Vector2(wide, 1.0))
+	Ink.shape(self, rim, Color("54697a"), 2.5)
+	draw_line(at + Vector2(0, -16), at + Vector2(0, 14), Game.GOLD, 2.0, true)
+	draw_line(at + Vector2(-11 * wide, -4), at + Vector2(11 * wide, -4), Game.GOLD, 2.0, true)
 
 
 func _draw_banner() -> void:

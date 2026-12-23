@@ -4,12 +4,16 @@ extends CharacterBody2D
 signal died
 
 const SPEED := 270.0
-const MAX_HP := 6
+const BASE_HP := 6
 const SLASH_REACH := 100.0
 const SLASH_SPREAD := deg_to_rad(68)
 const SLASH_COOLDOWN := 0.33
+const COMBO_WINDOW := 0.75 ## Keep slashing within this time to reach the heavy third hit.
+const HEAVY_REACH := 124.0
+const HEAVY_SPREAD := deg_to_rad(100)
 const DASH_SPEED := 860.0
 const DASH_TIME := 0.17
+const DASH_MERCY := 0.1 ## Still safe for this long after a dash ends.
 const DASH_COOLDOWN := 0.75
 const ROAR_RADIUS := 260.0
 const ROAR_COOLDOWN := 11.0
@@ -19,7 +23,8 @@ const COAT := Color("2b2430")
 
 var controls = PlayerInput.new()
 var world: World
-var hp := MAX_HP
+var max_hp := BASE_HP
+var hp := BASE_HP
 var aim := Vector2.RIGHT
 var roar_wait := 0.0
 
@@ -27,8 +32,12 @@ var _slash_wait := 0.0
 var _slash_anim := 0.0
 var _slash_side := 1.0
 var _slash_angle := 0.0
-var _dash_wait := 0.0
-var _dash_left := 0.0
+var _combo := 0
+var _combo_wait := 0.0
+var _heavy := false
+var _dodged := false ## This dash already earned a close call.
+var dash_wait := 0.0
+var _dash_left := -1.0
 var _dash_dir := Vector2.RIGHT
 var _grace := 0.0
 var _walk := 0.0
@@ -50,7 +59,7 @@ func _physics_process(delta: float) -> void:
 	if new_aim != Vector2.ZERO:
 		aim = new_aim
 
-	if controls.dash() and _dash_wait <= 0.0:
+	if controls.dash() and dash_wait <= 0.0:
 		_start_dash(wish if wish != Vector2.ZERO else aim)
 	if controls.slash() and _slash_wait <= 0.0 and _dash_left <= 0.0:
 		_slash()
@@ -67,7 +76,14 @@ func _physics_process(delta: float) -> void:
 
 ## Returns false if the hit was dodged.
 func hurt(from: Vector2, push := 420.0) -> bool:
-	if hp <= 0 or _grace > 0.0 or _dash_left > 0.0:
+	if hp <= 0:
+		return false
+	if _dash_left > -DASH_MERCY:
+		if not _dodged:
+			_dodged = true
+			world.on_close_call(self)
+		return false
+	if _grace > 0.0:
 		return false
 	hp -= 1
 	_grace = HURT_GRACE
@@ -79,40 +95,62 @@ func hurt(from: Vector2, push := 420.0) -> bool:
 
 
 func heal() -> void:
-	hp = mini(hp + 1, MAX_HP)
+	hp = mini(hp + 1, max_hp)
+
+
+func roar_cooldown() -> float:
+	return ROAR_COOLDOWN * (0.67 if world.has_boon("BREATH") else 1.0)
+
+
+func dash_cooldown() -> float:
+	return DASH_COOLDOWN * (0.55 if world.has_boon("FEET") else 1.0)
 
 
 func _start_dash(dir: Vector2) -> void:
 	_dash_dir = dir.normalized()
 	_dash_left = DASH_TIME
-	_dash_wait = DASH_COOLDOWN
+	dash_wait = dash_cooldown()
+	_dodged = false
+	_combo = 0
 	Sfx.play("dash", -6.0)
 
 
 func _slash() -> void:
-	_slash_wait = SLASH_COOLDOWN
+	_combo = _combo + 1 if _combo_wait > 0.0 else 1
+	_heavy = _combo == 3
+	_combo_wait = COMBO_WINDOW
+	_slash_wait = SLASH_COOLDOWN * (1.5 if _heavy else 1.0)
 	_slash_anim = 0.2
 	_slash_side *= -1.0
 	_slash_angle = aim.angle()
-	velocity += aim * 110.0
-	Sfx.play("slash", -7.0)
-	world.player_slash(self, _slash_angle, SLASH_SPREAD, SLASH_REACH)
+	if _heavy:
+		_combo = 0
+		velocity += aim * 260.0
+		Sfx.play("slash", -3.0, 0.02)
+		world.player_slash(self, _slash_angle, HEAVY_SPREAD, HEAVY_REACH, true)
+	else:
+		velocity += aim * 110.0
+		Sfx.play("slash", -7.0)
+		world.player_slash(self, _slash_angle, SLASH_SPREAD, SLASH_REACH, false)
 
 
 func _roar() -> void:
-	roar_wait = ROAR_COOLDOWN
-	world.player_roar(self, ROAR_RADIUS)
+	roar_wait = roar_cooldown()
+	world.player_roar(self, ROAR_RADIUS * (1.45 if world.has_boon("LUNGS") else 1.0))
 
 
 func _tick(delta: float) -> void:
 	_slash_wait -= delta
 	_slash_anim -= delta
-	_dash_wait -= delta
+	dash_wait = maxf(0.0, dash_wait - delta)
+	_combo_wait -= delta
 	_grace -= delta
 	roar_wait = maxf(0.0, roar_wait - delta)
 	_walk += velocity.length() * delta * 0.05
+	_dash_left -= delta
 	if _dash_left > 0.0:
-		_dash_left -= delta
+		if world.has_boon("GHOST"):
+			world.frighten_near(global_position, 62.0, 0.09)
 		_ghosts.append({"pos": global_position, "life": 0.25})
 	for ghost in _ghosts:
 		ghost.life -= delta
@@ -176,10 +214,12 @@ func _draw_head(seen_from_behind: bool) -> void:
 
 func _draw_slash() -> void:
 	var t := _slash_anim / 0.2
-	var sweep := _slash_angle - _slash_side * SLASH_SPREAD * (t - 0.35) * 0.7
+	var spread := HEAVY_SPREAD if _heavy else SLASH_SPREAD
+	var reach := HEAVY_REACH if _heavy else SLASH_REACH
+	var sweep := _slash_angle - _slash_side * spread * (t - 0.35) * 0.7
 	var origin := Vector2(0, -22)
-	Ink.crescent(self, sweep, SLASH_SPREAD, 40.0 + 30.0 * (1.0 - t), SLASH_REACH, Color(Game.BLOOD, t * 0.75), origin)
-	Ink.crescent(self, sweep, SLASH_SPREAD * 0.9, 74.0, SLASH_REACH - 4.0, Color(Game.BONE, t), origin)
+	Ink.crescent(self, sweep, spread, reach * (0.4 + 0.3 * (1.0 - t)), reach, Color(Game.GOLD if _heavy else Game.BLOOD, t * 0.75), origin)
+	Ink.crescent(self, sweep, spread * 0.9, reach * 0.74, reach - 4.0, Color(Game.BONE, t), origin)
 
 
 func _draw_scarf() -> void:

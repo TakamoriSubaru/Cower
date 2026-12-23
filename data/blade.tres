@@ -4,5 +4,5 @@
 
 [resource]
 script = ExtResource("1")
-title = "Blade"
+title = "BLADE"
 cloak = Color(0.33, 0.31, 0.37, 1)

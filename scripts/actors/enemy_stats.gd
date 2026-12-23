@@ -3,9 +3,12 @@ extends Resource
 ## One .tres file per enemy type (see res://data). Tweak them in the Inspector.
 
 enum Style { MELEE, RANGED, BOSS }
+enum Gear { NONE, BANNER, SHIELD, FLAIL }
 
-@export var title := "Blade"
+@export var title := "BLADE" ## Translation key.
 @export var style := Style.MELEE
+@export var gear := Gear.NONE
+@export var feeds_on_fear := false ## Dread makes this one braver.
 @export var max_hp := 3
 @export var speed := 135.0
 @export var courage := 0.0 ## Added on top of the fuzzy result.

@@ -3,7 +3,7 @@ extends Node
 ## The drum stem gets louder as Dread rises.
 
 const NAMES := ["slash", "hit", "kill", "hurt", "dash", "roar", "break", "spare",
-	"gong", "click", "bolt", "deflect", "windup", "win", "lose"]
+	"gong", "click", "bolt", "deflect", "windup", "win", "lose", "block", "boon"]
 const VOICES := 14
 
 var _streams := {}
@@ -20,6 +20,7 @@ func _ready() -> void:
 		_streams[sound_name] = load("res://assets/audio/%s.wav" % sound_name)
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
+		voice.bus = "Sound"
 		add_child(voice)
 		_voices.append(voice)
 	_drone = _music("music_drone")
@@ -54,6 +55,7 @@ func _music(file: String) -> AudioStreamPlayer:
 	stream.loop_end = int(stream.get_length() * stream.mix_rate)
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
+	player.bus = "Music"
 	add_child(player)
 	player.play()
 	return player

@@ -1,19 +1,21 @@
 class_name Hud
 extends Control
-## Life, Dread, score and the wave banner.
+## The bar along the top, the wave banner and the boss bar.
 ## Listens to signals from the World and never changes it.
 
 const TITLE_FONT := preload("res://assets/fonts/cinzel_bold.woff2")
 const BODY_FONT := preload("res://assets/fonts/spectral.woff2")
-const ROMAN := ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
-const HINT_TIME := 6.5
+const HEIGHT := 92.0
+const HINT_TIME := 7.0
 
 @export var world: World
+@export var mind_view: MindView
 
 var _score := 0
+var _shown_score := 0.0
 var _life := 0
-var _banner := ""
-var _hint := ""
+var _life_flash := 0.0
+var _banner_wave := 0
 var _banner_time := 0.0
 var _shown_dread := 0.0
 
@@ -21,61 +23,102 @@ var _shown_dread := 0.0
 func _ready() -> void:
 	world.wave_started.connect(_on_wave_started)
 	world.score_changed.connect(func(score): _score = score)
-	world.life_changed.connect(func(hp): _life = hp)
+	world.life_changed.connect(_on_life_changed)
 
 
-func _on_wave_started(number: int, hint: String) -> void:
-	_banner = "Wave %s" % ROMAN[number]
-	_hint = hint
+func _on_wave_started(number: int) -> void:
+	_banner_wave = number
 	_banner_time = HINT_TIME
+
+
+func _on_life_changed(hp: int) -> void:
+	if hp < _life:
+		_life_flash = 1.0
+	_life = hp
 
 
 func _process(delta: float) -> void:
 	_banner_time -= delta
+	_life_flash = maxf(0.0, _life_flash - delta * 2.0)
 	_shown_dread = lerpf(_shown_dread, world.dread, minf(1.0, 10.0 * delta))
+	_shown_score = 0.0 if _score == 0 else lerpf(_shown_score, _score, minf(1.0, 9.0 * delta))
 	queue_redraw()
 
 
 func _draw() -> void:
 	if world.player == null:
 		return
+	draw_rect(Rect2(0, 0, 1280, HEIGHT), Color("120d0e"))
+	draw_line(Vector2(0, HEIGHT), Vector2(1280, HEIGHT), Color(Game.GOLD, 0.7), 2.0)
+	draw_line(Vector2(0, HEIGHT - 5), Vector2(1280, HEIGHT - 5), Color(Game.GOLD, 0.2), 1.0)
 	_draw_life()
+	var dash := 1.0 - world.player.dash_wait / world.player.dash_cooldown()
+	var roar := 1.0 - world.player.roar_wait / world.player.roar_cooldown()
+	_draw_ability(Vector2(330, 36), "DASH", dash, tr("KEY_DASH"))
+	_draw_ability(Vector2(402, 36), "ROAR", roar, tr("KEY_ROAR"))
 	_draw_dread()
-	_text(TITLE_FONT, Vector2(1216, 50), str(_score), 30, Game.BONE, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(BODY_FONT, Vector2(1216, 76), "wave %d of %d" % [maxi(world.wave, 1), Waves.LIST.size()], 17,
-		Color(Game.BONE, 0.75), HORIZONTAL_ALIGNMENT_RIGHT)
+	_draw_boons()
+	_text(TITLE_FONT, Vector2(1240, 42), str(roundi(_shown_score)), 30, Game.BONE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(BODY_FONT, Vector2(1240, 70), tr("WAVE_OF") % [maxi(world.wave, 1), Waves.LIST.size()], 17,
+		Color(Game.BONE, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
 	_draw_boss()
 	_draw_banner()
 
 
 func _draw_life() -> void:
-	for i in Player.MAX_HP:
-		_diamond(Vector2(78 + i * 28, 40), 12.0, Game.BLOOD if i < _life else Color("3a2b2b"))
-	var ready := 1.0 - world.player.roar_wait / Player.ROAR_COOLDOWN
-	var color := Game.GOLD if ready >= 1.0 else Color(Game.BONE, 0.5)
-	_text(BODY_FONT, Vector2(66, 79), "roar", 17, color)
-	draw_rect(Rect2(106, 70, 126, 6), Game.INK)
-	draw_rect(Rect2(106, 70, 126 * ready, 6), color)
+	for i in world.player.max_hp:
+		var full := i < _life
+		var color := Game.BLOOD if full else Color("35272a")
+		if not full:
+			color = color.lerp(Color.WHITE, _life_flash)
+		Ink.diamond(self, Vector2(50 + i * 28, 32), 13.0 if full else 10.0, color)
+	# Spare this many more to recover a life.
+	_text(BODY_FONT, Vector2(40, 74), tr("MERCY"), 16, Color(Game.BONE, 0.65))
+	for i in world.spared_per_heal():
+		var at := Vector2(108 + i * 18, 69)
+		draw_circle(at, 6.0, Game.INK, true, -1.0, true)
+		draw_circle(at, 4.5, Game.FEAR if i < world.mercy() else Color("2b3338"), true, -1.0, true)
+
+
+func _draw_ability(at: Vector2, id: String, ready: float, key: String) -> void:
+	var is_ready := ready >= 0.999
+	draw_circle(at, 25.0, Game.INK, true, -1.0, true)
+	draw_circle(at, 22.0, Color("3a1a1c") if is_ready else Color("1f1718"), true, -1.0, true)
+	Glyph.paint(self, id, at, 14.0, Game.BONE if is_ready else Color(Game.BONE, 0.35))
+	draw_arc(at, 23.5, 0, TAU, 40, Color(Game.BONE, 0.15), 3.0, true)
+	draw_arc(at, 23.5, -PI / 2, -PI / 2 + TAU * maxf(ready, 0.01), 40, Game.GOLD if is_ready else Color(Game.BONE, 0.6), 3.0, true)
+	_text(BODY_FONT, at + Vector2(0, 42), key, 13, Color(Game.BONE, 0.65), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_dread() -> void:
-	var bar := Rect2(450, 30, 380, 14)
-	draw_rect(bar.grow(3), Game.INK)
-	draw_rect(bar, Color("33211f"))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _shown_dread, bar.size.y)), Game.BLOOD)
-	draw_rect(bar.grow(3), Color(Game.GOLD, 0.6), false, 1.5)
-	_diamond(Vector2(bar.position.x + bar.size.x * _shown_dread, bar.get_center().y), 11.0, Game.GOLD)
-	_text(TITLE_FONT, Vector2(640, 70), "Dread", 18, Game.BONE, HORIZONTAL_ALIGNMENT_CENTER)
+	var bar := Rect2(478, 26, 324, 16)
+	Ink.plate(self, bar.grow(5), Game.INK, Color(Game.GOLD, 0.7), 8.0)
+	draw_rect(bar, Color("2c1c1c"))
+	var fill := Rect2(bar.position, Vector2(bar.size.x * _shown_dread, bar.size.y))
+	draw_rect(fill, Game.BLOOD)
+	draw_rect(Rect2(fill.position, Vector2(fill.size.x, 5)), Color(1, 0.5, 0.45, 0.35))
+	for i in range(1, 4):
+		var x := bar.position.x + bar.size.x * i / 4.0
+		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(Game.INK, 0.6), 2.0)
+	Ink.diamond(self, Vector2(fill.end.x, bar.get_center().y), 13.0, Game.GOLD)
+	_text(TITLE_FONT, Vector2(640, 72), tr("DREAD"), 18, Game.BONE, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_boons() -> void:
+	for i in world.boons.size():
+		var at := Vector2(862 + i * 48, 44)
+		Ink.diamond(self, at, 25.0, Color("2a1c1a"), 2.0)
+		Glyph.paint(self, world.boons[i], at, 11.0, Game.GOLD)
 
 
 func _draw_boss() -> void:
 	var boss := world.boss()
 	if boss == null:
 		return
-	var bar := Rect2(400, 698, 480, 9)
-	draw_rect(bar.grow(3), Game.INK)
+	var bar := Rect2(400, 699, 480, 9)
+	Ink.plate(self, bar.grow(4), Game.INK, Color(Game.GOLD, 0.6), 5.0)
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * boss.hp / boss.stats.max_hp, bar.size.y)), Game.BLOOD)
-	_text(TITLE_FONT, Vector2(640, 690), "%s, %s" % [boss.stats.title, Enemy.MOOD_NAMES[boss.mood].to_lower()],
+	_text(TITLE_FONT, Vector2(640, 688), "%s, %s" % [tr(boss.stats.title), tr(Enemy.MOOD_NAMES[boss.mood]).to_lower()],
 		18, Game.nerve_color(boss.nerve), HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -83,18 +126,18 @@ func _draw_banner() -> void:
 	if _banner_time <= 0.0 or not world.running:
 		return
 	var age := HINT_TIME - _banner_time
-	var title_alpha := minf(age * 4.0, 1.0) * clampf(2.4 - age, 0.0, 1.0)
-	if title_alpha > 0.0:
-		_text(TITLE_FONT, Vector2(640, 250), _banner, 64, Color(Game.BONE, title_alpha), HORIZONTAL_ALIGNMENT_CENTER)
+	var fade := minf(age * 4.0, 1.0) * clampf(2.6 - age, 0.0, 1.0)
+	if fade > 0.0:
+		_text(BODY_FONT, Vector2(640, 232), tr("WAVE_OF") % [_banner_wave, Waves.LIST.size()], 22, Color(Game.GOLD, fade), HORIZONTAL_ALIGNMENT_CENTER)
+		_text(TITLE_FONT, Vector2(640, 292), tr("WAVE_%d" % _banner_wave), 56, Color(Game.BONE, fade), HORIZONTAL_ALIGNMENT_CENTER)
+		Ink.divider(self, Vector2(640, 318), 260.0 * minf(age * 2.5, 1.0) + 15.0, Color(Game.GOLD, fade))
+	if mind_view.visible:
+		return # The panel would cover the hint.
 	var alpha := minf(age * 3.0, 1.0) * minf(_banner_time * 2.0, 1.0)
-	var width := BODY_FONT.get_string_size(_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 48.0
-	draw_rect(Rect2(640 - width / 2, 618, width, 38), Color(Game.INK, 0.8 * alpha))
-	_text(BODY_FONT, Vector2(640, 644), _hint, 21, Color(Game.BONE, alpha), HORIZONTAL_ALIGNMENT_CENTER)
-
-
-func _diamond(at: Vector2, radius: float, color: Color) -> void:
-	Ink.shape(self, PackedVector2Array([at + Vector2(0, -radius), at + Vector2(radius * 0.75, 0),
-		at + Vector2(0, radius), at + Vector2(-radius * 0.75, 0)]), color, 2.5)
+	var hint := tr("HINT_%d" % _banner_wave)
+	var width := BODY_FONT.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 60.0
+	Ink.plate(self, Rect2(640 - width / 2, 616, width, 42), Color(0.07, 0.05, 0.052, 0.9 * alpha), Color(Game.GOLD, 0.45 * alpha), 10.0)
+	_text(BODY_FONT, Vector2(640, 644), hint, 21, Color(Game.BONE, alpha), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _text(font: Font, at: Vector2, text: String, font_size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:

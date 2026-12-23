@@ -12,12 +12,18 @@
 [ext_resource type="Resource" path="res://data/captain.tres" id="10"]
 [ext_resource type="Resource" path="res://data/warlord.tres" id="11"]
 [ext_resource type="Script" path="res://scripts/actors/enemy_stats.gd" id="12"]
+[ext_resource type="Resource" path="res://data/shield.tres" id="13"]
+[ext_resource type="Resource" path="res://data/zealot.tres" id="14"]
+[ext_resource type="Script" path="res://scripts/world/torches.gd" id="15"]
+
+[sub_resource type="CanvasItemMaterial" id="Glow"]
+blend_mode = 1
 
 [sub_resource type="RectangleShape2D" id="HWall"]
 size = Vector2(574, 80)
 
 [sub_resource type="RectangleShape2D" id="VWall"]
-size = Vector2(80, 266)
+size = Vector2(80, 247)
 
 [sub_resource type="RectangleShape2D" id="HGate"]
 size = Vector2(116, 80)
@@ -34,6 +40,8 @@ enemy_types = Dictionary[String, ExtResource("12")]({
 "blade": ExtResource("8"),
 "bow": ExtResource("9"),
 "captain": ExtResource("10"),
+"shield": ExtResource("13"),
+"zealot": ExtResource("14"),
 "warlord": ExtResource("11")
 })
 
@@ -46,6 +54,29 @@ script = ExtResource("3")
 [node name="Actors" type="Node2D" parent="."]
 y_sort_enabled = true
 
+[node name="Torches" type="Node2D" parent="." node_paths=PackedStringArray("world")]
+material = SubResource("Glow")
+script = ExtResource("15")
+world = NodePath("..")
+
+[node name="Embers" type="CPUParticles2D" parent="."]
+position = Vector2(640, 420)
+amount = 26
+lifetime = 7.0
+preprocess = 7.0
+emission_shape = 3
+emission_rect_extents = Vector2(600, 260)
+direction = Vector2(0.4, -1)
+spread = 30.0
+gravity = Vector2(0, -2)
+initial_velocity_min = 6.0
+initial_velocity_max = 20.0
+scale_amount_min = 1.0
+scale_amount_max = 2.6
+color = Color(0.95, 0.6, 0.3, 0.45)
+
+[node name="Dark" type="CanvasModulate" parent="."]
+
 [node name="Fx" type="Node2D" parent="."]
 script = ExtResource("4")
 
@@ -56,11 +87,11 @@ position = Vector2(640, 360)
 collision_mask = 0
 
 [node name="TopLeft" type="CollisionShape2D" parent="Walls"]
-position = Vector2(295, 72)
+position = Vector2(295, 110)
 shape = SubResource("HWall")
 
 [node name="TopRight" type="CollisionShape2D" parent="Walls"]
-position = Vector2(985, 72)
+position = Vector2(985, 110)
 shape = SubResource("HWall")
 
 [node name="BottomLeft" type="CollisionShape2D" parent="Walls"]
@@ -72,19 +103,19 @@ position = Vector2(985, 720)
 shape = SubResource("HWall")
 
 [node name="LeftUpper" type="CollisionShape2D" parent="Walls"]
-position = Vector2(8, 205)
+position = Vector2(8, 233.5)
 shape = SubResource("VWall")
 
 [node name="LeftLower" type="CollisionShape2D" parent="Walls"]
-position = Vector2(8, 587)
+position = Vector2(8, 596.5)
 shape = SubResource("VWall")
 
 [node name="RightUpper" type="CollisionShape2D" parent="Walls"]
-position = Vector2(1272, 205)
+position = Vector2(1272, 233.5)
 shape = SubResource("VWall")
 
 [node name="RightLower" type="CollisionShape2D" parent="Walls"]
-position = Vector2(1272, 587)
+position = Vector2(1272, 596.5)
 shape = SubResource("VWall")
 
 [node name="Gates" type="StaticBody2D" parent="."]
@@ -92,7 +123,7 @@ collision_layer = 2
 collision_mask = 0
 
 [node name="Top" type="CollisionShape2D" parent="Gates"]
-position = Vector2(640, 72)
+position = Vector2(640, 110)
 shape = SubResource("HGate")
 
 [node name="Bottom" type="CollisionShape2D" parent="Gates"]
@@ -100,10 +131,10 @@ position = Vector2(640, 720)
 shape = SubResource("HGate")
 
 [node name="Left" type="CollisionShape2D" parent="Gates"]
-position = Vector2(8, 396)
+position = Vector2(8, 415)
 shape = SubResource("VGate")
 
 [node name="Right" type="CollisionShape2D" parent="Gates"]
-position = Vector2(1272, 396)
+position = Vector2(1272, 415)
 shape = SubResource("VGate")
 
