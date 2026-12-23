@@ -65,6 +65,21 @@ func submit_score(score: int) -> bool:
 	return is_best
 
 
+func is_fullscreen() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+
+## The editor's Game tab holds the window, so it cannot go fullscreen there.
+func can_fullscreen() -> bool:
+	return not Engine.is_embedded_in_editor()
+
+
+## Browsers only allow this straight after a click or key press.
+func toggle_fullscreen() -> void:
+	if can_fullscreen():
+		get_window().mode = Window.MODE_WINDOWED if is_fullscreen() else Window.MODE_FULLSCREEN
+
+
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("save", "best_score", best_score)
@@ -92,6 +107,7 @@ func _bind_inputs() -> void:
 	_bind("roar", [_mouse(MOUSE_BUTTON_RIGHT), _key(KEY_E), _key(KEY_K)])
 	_bind("dash", [_key(KEY_SPACE), _key(KEY_SHIFT)])
 	_bind("mind_view", [_key(KEY_TAB), _key(KEY_Q)])
+	_bind("fullscreen", [_key(KEY_F11), _key(KEY_F)])
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P)])
 
 

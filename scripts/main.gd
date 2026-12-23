@@ -65,7 +65,9 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
+	if event.is_action_pressed("fullscreen"):
+		Game.toggle_fullscreen()
+	elif event.is_action_pressed("pause"):
 		match _state:
 			State.FIGHT: _set_state(State.PAUSED)
 			State.PAUSED: _set_state(State.FIGHT)
@@ -199,7 +201,8 @@ func _connect_settings() -> void:
 	%SoundSlider.value_changed.connect(Game.set_sound)
 	%SoundSlider.drag_ended.connect(func(_changed): Sfx.play("hit"))
 	%ShakeButton.pressed.connect(func(): Game.shake = not Game.shake; _refresh_settings())
-	%FullButton.pressed.connect(_toggle_fullscreen)
+	%FullButton.pressed.connect(Game.toggle_fullscreen)
+	get_window().size_changed.connect(_refresh_settings)
 	%LanguageButton.pressed.connect(func(): Game.toggle_language(); _refresh_settings())
 	%SettingsBackButton.pressed.connect(_close_settings)
 
@@ -215,15 +218,13 @@ func _close_settings() -> void:
 	_set_state(_before_settings)
 
 
-func _toggle_fullscreen() -> void:
-	var window := get_window()
-	window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
-	_refresh_settings()
-
-
 func _refresh_settings() -> void:
 	%ShakeButton.text = "SHAKE_ON" if Game.shake else "SHAKE_OFF"
-	%FullButton.text = "FULL_ON" if get_window().mode == Window.MODE_FULLSCREEN else "FULL_OFF"
+	%FullButton.disabled = not Game.can_fullscreen()
+	if %FullButton.disabled:
+		%FullButton.text = "FULL_EDITOR"
+	else:
+		%FullButton.text = "FULL_ON" if Game.is_fullscreen() else "FULL_OFF"
 
 
 # --- Screens ----------------------------------------------------------------

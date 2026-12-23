@@ -16,8 +16,9 @@ MUSIC,Music,Musik
 SOUND,Sound,Suara
 SHAKE_ON,Screen shake: on,Guncangan layar: aktif
 SHAKE_OFF,Screen shake: off,Guncangan layar: mati
-FULL_ON,Fullscreen: on,Layar penuh: aktif
-FULL_OFF,Fullscreen: off,Layar penuh: mati
+FULL_ON,Fullscreen (F11): on,Layar penuh (F11): aktif
+FULL_OFF,Fullscreen (F11): off,Layar penuh (F11): mati
+FULL_EDITOR,Fullscreen: not in editor,Layar penuh: bukan di editor
 LANGUAGE,Language: English,Bahasa: Indonesia
 HOW_TITLE,Read their faces,Baca wajah mereka
 MOOD_0,Furious,Murka

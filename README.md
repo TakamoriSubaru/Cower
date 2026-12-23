@@ -17,7 +17,7 @@ A one-room arena fighter where fear is a weapon. Enemies feel brave or scared de
 
 ## Controls
 
-WASD move, left click slash (third hit is heavy), Space dash, right click roar, Tab read minds, Esc pause.
+WASD move, left click slash (third hit is heavy), Space dash, right click roar, Tab read minds, Esc pause, F11 or F fullscreen.
 
 ## The main mechanic
 
