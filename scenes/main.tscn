@@ -31,7 +31,7 @@ stretch_mode = 0
 script = ExtResource("vig")
 world = NodePath("../../World")
 
-[node name="Hud" type="Control" parent="Ui" node_paths=PackedStringArray("world", "mind_view")]
+[node name="Hud" type="Control" parent="Ui" node_paths=PackedStringArray("world", "mind_view", "tutorial")]
 unique_name_in_owner = true
 process_mode = 1
 anchors_preset = 15
@@ -41,6 +41,7 @@ mouse_filter = 2
 script = ExtResource("hud")
 world = NodePath("../../World")
 mind_view = NodePath("../MindView")
+tutorial = NodePath("../../World/Tutorial")
 
 [node name="MindView" type="Control" parent="Ui" node_paths=PackedStringArray("world")]
 unique_name_in_owner = true
@@ -79,10 +80,10 @@ script = ExtResource("mask")
 
 [node name="Menu" type="VBoxContainer" parent="Ui/Title"]
 offset_left = 96.0
-offset_top = 96.0
+offset_top = 70.0
 offset_right = 656.0
 offset_bottom = 616.0
-theme_override_constants/separation = 11
+theme_override_constants/separation = 9
 
 [node name="Name" type="Label" parent="Ui/Title/Menu"]
 theme_override_colors/font_color = Color(0.91, 0.863, 0.769, 1.0)
@@ -105,6 +106,13 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(330, 50)
 size_flags_horizontal = 0
 text = "PLAY"
+script = ExtResource("btn")
+
+[node name="TutorialButton" type="Button" parent="Ui/Title/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(330, 50)
+size_flags_horizontal = 0
+text = "TUTORIAL"
 script = ExtResource("btn")
 
 [node name="HowButton" type="Button" parent="Ui/Title/Menu"]
@@ -148,7 +156,9 @@ anchor_bottom = 1.0
 mouse_filter = 2
 theme = ExtResource("theme")
 
-[node name="Page" type="Control" parent="Ui/How"]
+[node name="Page" type="Control" parent="Ui/How" node_paths=PackedStringArray("world")]
+unique_name_in_owner = true
+world = NodePath("../../../World")
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -159,11 +169,22 @@ script = ExtResource("how")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(300, 50)
 size_flags_horizontal = 0
-offset_left = 490.0
+offset_left = 650.0
 offset_top = 620.0
-offset_right = 790.0
+offset_right = 950.0
 offset_bottom = 670.0
 text = "BACK"
+script = ExtResource("btn")
+
+[node name="BossesButton" type="Button" parent="Ui/How"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 50)
+size_flags_horizontal = 0
+offset_left = 330.0
+offset_top = 620.0
+offset_right = 630.0
+offset_bottom = 670.0
+text = "BOSSES"
 script = ExtResource("btn")
 
 [node name="Settings" type="CenterContainer" parent="Ui"]
@@ -418,13 +439,31 @@ theme_override_font_sizes/font_size = 17
 text = "STAT_CLOSE"
 horizontal_alignment = 1
 
+[node name="Falls" type="VBoxContainer" parent="Ui/Results/Menu/Stats"]
+theme_override_constants/separation = -4
+
+[node name="FallsValue" type="Label" parent="Ui/Results/Menu/Stats/Falls"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.91, 0.863, 0.769, 1.0)
+theme_override_fonts/font = ExtResource("font")
+theme_override_font_sizes/font_size = 30
+text = "0"
+horizontal_alignment = 1
+auto_translate_mode = 2
+
+[node name="Label" type="Label" parent="Ui/Results/Menu/Stats/Falls"]
+theme_override_colors/font_color = Color(0.91, 0.863, 0.769, 0.7)
+theme_override_font_sizes/font_size = 17
+text = "STAT_FALLS"
+horizontal_alignment = 1
+
 [node name="Gap" type="Control" parent="Ui/Results/Menu"]
 custom_minimum_size = Vector2(0, 2)
 mouse_filter = 2
 
 [node name="Graph" type="Control" parent="Ui/Results/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(700, 164)
+custom_minimum_size = Vector2(820, 164)
 mouse_filter = 2
 script = ExtResource("graph")
 
@@ -435,6 +474,13 @@ mouse_filter = 2
 [node name="Buttons" type="HBoxContainer" parent="Ui/Results/Menu"]
 theme_override_constants/separation = 20
 alignment = 1
+
+[node name="RetryButton" type="Button" parent="Ui/Results/Menu/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 50)
+size_flags_horizontal = 0
+text = "RETRY"
+script = ExtResource("btn")
 
 [node name="AgainButton" type="Button" parent="Ui/Results/Menu/Buttons"]
 unique_name_in_owner = true
@@ -497,6 +543,60 @@ script = ExtResource("card")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(286, 366)
 script = ExtResource("card")
+
+[node name="Mode" type="CenterContainer" parent="Ui"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("theme")
+
+[node name="Menu" type="VBoxContainer" parent="Ui/Mode"]
+theme_override_constants/separation = 11
+
+[node name="Heading" type="Label" parent="Ui/Mode/Menu"]
+theme_override_colors/font_color = Color(0.91, 0.863, 0.769, 1.0)
+theme_override_fonts/font = ExtResource("font")
+theme_override_font_sizes/font_size = 44
+text = "MODE_TITLE"
+horizontal_alignment = 1
+
+[node name="Sub" type="Label" parent="Ui/Mode/Menu"]
+theme_override_colors/font_color = Color(0.91, 0.863, 0.769, 0.8)
+theme_override_font_sizes/font_size = 21
+text = "MODE_SUB"
+horizontal_alignment = 1
+
+[node name="Gap" type="Control" parent="Ui/Mode/Menu"]
+custom_minimum_size = Vector2(0, 22)
+mouse_filter = 2
+
+[node name="Cards" type="HBoxContainer" parent="Ui/Mode/Menu"]
+theme_override_constants/separation = 26
+alignment = 1
+
+[node name="OneCard" type="Button" parent="Ui/Mode/Menu/Cards"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(286, 366)
+script = ExtResource("card")
+
+[node name="SixCard" type="Button" parent="Ui/Mode/Menu/Cards"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(286, 366)
+script = ExtResource("card")
+
+[node name="Gap2" type="Control" parent="Ui/Mode/Menu"]
+custom_minimum_size = Vector2(0, 10)
+mouse_filter = 2
+
+[node name="ModeBackButton" type="Button" parent="Ui/Mode/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 50)
+size_flags_horizontal = 4
+text = "BACK"
+script = ExtResource("btn")
 
 [node name="Curtain" type="ColorRect" parent="Ui"]
 unique_name_in_owner = true

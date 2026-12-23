@@ -15,3 +15,4 @@ recover = 1.3
 size = 0.94
 cloak = Color(0.3, 0.37, 0.33, 1)
 score = 120
+attacks = Array[int]([1])

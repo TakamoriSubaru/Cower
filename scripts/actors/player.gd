@@ -75,10 +75,10 @@ func _physics_process(delta: float) -> void:
 
 
 ## Returns false if the hit was dodged.
-func hurt(from: Vector2, push := 420.0) -> bool:
+func hurt(from: Vector2, push := 420.0, by := "") -> bool:
 	if hp <= 0:
 		return false
-	if _dash_left > -DASH_MERCY:
+	if is_dashing():
 		if not _dodged:
 			_dodged = true
 			world.on_close_call(self)
@@ -86,12 +86,19 @@ func hurt(from: Vector2, push := 420.0) -> bool:
 	if _grace > 0.0:
 		return false
 	hp -= 1
+	world.killer = by
+	if world.training:
+		hp = max_hp # Mistakes are free in the tutorial.
 	_grace = HURT_GRACE
 	velocity = (global_position - from).normalized() * push
 	world.on_player_hurt(self)
 	if hp <= 0:
 		died.emit()
 	return true
+
+
+func is_dashing() -> bool:
+	return _dash_left > -DASH_MERCY
 
 
 func heal() -> void:

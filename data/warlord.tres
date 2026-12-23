@@ -16,3 +16,6 @@ recover = 0.95
 size = 1.75
 cloak = Color(0.4, 0.12, 0.13, 1)
 score = 1500
+gear = 6
+attacks = Array[int]([2, 3, 4])
+second_wind = Array[String](["captain", "shield", "shield"])

@@ -8,9 +8,11 @@ const SPEED := 430.0
 var world: World
 var direction := Vector2.RIGHT
 var deflected := false
+var shooter := "" ## Translation key of whoever shot it.
 
 
-func launch(at: Vector2, dir: Vector2) -> void:
+func launch(at: Vector2, dir: Vector2, by: String) -> void:
+	shooter = by
 	position = at
 	direction = dir
 	deflected = false
@@ -37,7 +39,7 @@ func _physics_process(delta: float) -> void:
 				retire()
 				return
 	elif world.player.global_position.distance_to(position) < 19.0:
-		if world.player.hurt(position - direction * 20.0, 260.0):
+		if world.player.hurt(position - direction * 20.0, 260.0, shooter):
 			retire()
 
 

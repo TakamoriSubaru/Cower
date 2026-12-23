@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/enemy_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "PREACHER"
+style = 2
+gear = 5
+feeds_on_fear = true
+attacks = Array[int]([5, 6])
+second_wind = Array[String](["zealot", "zealot"])
+max_hp = 28
+speed = 118.0
+courage = 30.0
+presence = 3.0
+reach = 300.0
+windup = 0.85
+recover = 1.25
+size = 1.5
+cloak = Color(0.62, 0.55, 0.45, 1)
+score = 1000

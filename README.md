@@ -9,7 +9,7 @@ A one-room arena fighter where fear is a weapon. Enemies feel brave or scared de
 | Engine | Godot 4.8, GDScript, Compatibility renderer |
 | Genre | 2D top-down action |
 | Platforms | Web, Windows, Linux |
-| Length | 10 waves, a few minutes |
+| Length | Tutorial, 12 waves, 3 bosses |
 | Languages | English, Indonesian |
 | My role | *fill in* |
 | Time to make | *fill in* |
@@ -41,9 +41,16 @@ The mood changes the rules of each enemy, not only its speed:
 - **Shields** block everything from the front while brave. Scare them and they lower it, or break the guard with a heavy third hit.
 - **Captains** count as three friends, so everyone near them is braver.
 - **Zealots** get the dread input flipped. The more feared you are, the harder they fight.
-- **The Warlord** can be killed, or frightened until he runs.
 
-After waves 2, 4, 6 and 8 you pick one of three upgrades. The results screen graphs how brave the enemies felt over the whole fight.
+Three bosses, on waves 4, 8 and 12. Each calls for help at half health.
+
+- **The Executioner** leaps to where you stand and sweeps an axe.
+- **The Preacher** throws fans and rings of arrows and feeds on dread, so roaring at him backfires. Slash his arrows back.
+- **The Warlord** charges, leaps and sweeps. He can be killed, or frightened until he runs.
+
+Two modes: **One Mistake** (any hit kills you, double score) and **Six Lives**. You can retry the wave you died in.
+
+After every second wave up to 10 you pick one of three upgrades. The results screen graphs how brave the enemies felt over the whole fight.
 
 Press Tab in a fight to see the memberships, the rules that fired and the result, live.
 
@@ -58,13 +65,14 @@ Press Tab in a fight to see the memberships, the rules that fired and the result
 | `scripts/actors/player.gd` | Movement, slash, dash, roar |
 | `scripts/world/world.gd` | Waves, Dread, score, hits |
 | `scripts/world/waves.gd` | What each wave spawns |
+| `scripts/world/tutorial.gd` | The playable tutorial, one lesson per step |
 | `scripts/world/boons.gd` | The upgrades |
 | `scripts/main.gd` | Switching between screens |
 | `scripts/ui/` | HUD, Mind View, menus, results graph |
 | `locale/text.csv` | All text, in both languages |
 | `data/*.tres` | Enemy stats, editable in the Inspector |
 
-Patterns used: Flyweight (one fuzzy system shared by every enemy), Object Pool (arrows and sound players), Observer (signals from World to HUD), State (enemy moods and actions, game screens), and data-driven enemy types.
+Patterns used: Flyweight (one fuzzy system shared by every enemy), Object Pool (arrows and sound players), Observer (signals from World to HUD), State (enemy moods and actions, game screens), and data-driven enemy types and boss attacks.
 
 ## Tests
 

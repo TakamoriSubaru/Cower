@@ -8,6 +8,7 @@ enum Mood { FURIOUS, STEADY, SHAKEN, BROKEN }
 enum Act { MOVE, WINDUP, STRIKE, RECOVER, STAGGER }
 
 const MOOD_NAMES := ["MOOD_0", "MOOD_1", "MOOD_2", "MOOD_3"] ## Translation keys.
+const LEAP_RADIUS := 92.0
 const GUARD_ANGLE := deg_to_rad(75)
 const THINK_EVERY := 0.12
 const FRIEND_RADIUS := 210.0
@@ -39,7 +40,13 @@ var _think_wait := 0.0
 var _target_nerve := 60.0
 var _face := Vector2.DOWN
 var _strike_dir := Vector2.DOWN
-var _charging := false
+var passive := false ## Stands still. Used by the tutorial.
+
+var _attack := EnemyStats.Attack.SWING
+var _leap_from := Vector2.ZERO
+var _leap_to := Vector2.ZERO
+var _air := 0.0 ## Height above the floor during a leap, 0..1.
+var _has_second_wind := true
 var _entering := true
 var _circle_side := 1.0
 var _flash := 0.0
@@ -134,7 +141,7 @@ func _update_mood() -> void:
 	_alert = 0.9
 	if mood == Mood.BROKEN:
 		_act = Act.MOVE
-		_charging = false
+		_air = 0.0
 		collision_mask = 1 # May leave through a gate.
 		world.on_enemy_broke(self)
 	elif before == Mood.BROKEN:
@@ -149,6 +156,9 @@ func _move(delta: float) -> void:
 	var distance := to_player.length()
 	var toward := to_player / maxf(distance, 0.01)
 	_face = toward
+	if passive and mood != Mood.BROKEN:
+		_steer(Vector2.ZERO, 8.0, delta)
+		return
 	if _entering and mood != Mood.BROKEN:
 		_steer((World.FIELD.get_center() - global_position).normalized() * stats.speed, 8.0, delta)
 		return
@@ -174,7 +184,8 @@ func _move(delta: float) -> void:
 			_face = wish
 	_steer((wish + _separation()).limit_length(1.0) * speed, 7.0, delta)
 
-	if mood != Mood.BROKEN and _attack_wait <= 0.0 and distance < attack_range + 8.0 \
+	var start_range := 420.0 if stats.style == EnemyStats.Style.BOSS else attack_range + 8.0
+	if mood != Mood.BROKEN and _attack_wait <= 0.0 and distance < start_range \
 			and world.may_attack(self):
 		_begin_windup(toward, distance)
 
@@ -216,14 +227,33 @@ func _steer(target: Vector2, sharpness: float, delta: float) -> void:
 
 
 func _windup_length() -> float:
-	return stats.windup * (0.72 if mood == Mood.FURIOUS else 1.0)
+	var length := stats.windup * (0.72 if mood == Mood.FURIOUS else 1.0)
+	if _attack == EnemyStats.Attack.RING:
+		length *= 1.35
+	return length * (1.15 if world.one_mistake else 1.0)
+
+
+func _pick_attack(distance: float) -> EnemyStats.Attack:
+	var options: Array[EnemyStats.Attack] = []
+	for attack in stats.attacks:
+		match attack:
+			EnemyStats.Attack.SWEEP:
+				if distance < stats.reach + 25.0: options.append(attack)
+			EnemyStats.Attack.CHARGE, EnemyStats.Attack.LEAP:
+				if distance > 95.0: options.append(attack)
+			EnemyStats.Attack.RING:
+				if not _has_second_wind or distance < 130.0: options.append(attack)
+			_:
+				options.append(attack)
+	return options.pick_random() if not options.is_empty() else stats.attacks[0]
 
 
 func _begin_windup(toward: Vector2, distance: float) -> void:
 	_act = Act.WINDUP
+	_attack = _pick_attack(distance)
 	_act_time = _windup_length()
 	_strike_dir = toward
-	_charging = stats.style == EnemyStats.Style.BOSS and distance > 90.0 and randf() < 0.7
+	_leap_to = world.player.global_position
 	Sfx.play("windup", -14.0)
 
 
@@ -233,42 +263,74 @@ func _windup(delta: float) -> void:
 	var wanted := (world.player.global_position - global_position).angle()
 	_strike_dir = Vector2.from_angle(lerp_angle(_strike_dir.angle(), wanted, minf(1.0, tracking * delta)))
 	_face = _strike_dir
+	if _act_time > _windup_length() * 0.4:
+		# The landing spot follows the player, then locks.
+		_leap_to = world.player.global_position.clamp(World.FIELD.position + Vector2(40, 50), World.FIELD.end - Vector2(40, 30))
 	if _act_time > 0.0:
 		return
 	_act = Act.STRIKE
 	_act_time = 0.14
-	if stats.style == EnemyStats.Style.RANGED:
-		# A frightened archer has shaky hands.
-		var shake := 0.28 if mood == Mood.SHAKEN else 0.04
-		world.spawn_bolt(global_position, _strike_dir.rotated(randf_range(-shake, shake)))
-		return
-	Sfx.play("slash", -10.0, 0.2)
-	if _charging:
-		_act_time = 0.5
-	else:
-		velocity = _strike_dir * 260.0
-		_hit_player_in_reach()
+	match _attack:
+		EnemyStats.Attack.SHOT:
+			# A frightened archer has shaky hands.
+			var shake := 0.28 if mood == Mood.SHAKEN else 0.04
+			world.spawn_bolt(global_position, _strike_dir.rotated(randf_range(-shake, shake)), stats.title)
+		EnemyStats.Attack.FAN:
+			for i in 5:
+				world.spawn_bolt(global_position, _strike_dir.rotated((i - 2) * 0.24), stats.title)
+		EnemyStats.Attack.RING:
+			for i in 12:
+				world.spawn_bolt(global_position, _strike_dir.rotated(TAU * (i + 0.5) / 12.0), stats.title)
+		EnemyStats.Attack.LEAP:
+			_act_time = 0.42
+			_leap_from = global_position
+			Sfx.play("dash", -2.0)
+		EnemyStats.Attack.CHARGE:
+			_act_time = 0.5
+			Sfx.play("dash", -2.0)
+		_:
+			Sfx.play("slash", -10.0, 0.2)
+			velocity = _strike_dir * 260.0
+			_hit_player_in_reach()
 
 
 func _strike(delta: float) -> void:
-	if _charging:
+	if _attack == EnemyStats.Attack.CHARGE:
 		velocity = _strike_dir * 640.0
 		if global_position.distance_to(world.player.global_position) < 48.0:
-			world.player.hurt(global_position)
+			world.player.hurt(global_position, 420.0, stats.title)
+	elif _attack == EnemyStats.Attack.LEAP:
+		velocity = Vector2.ZERO
+		var t := clampf(1.0 - _act_time / 0.42, 0.0, 1.0)
+		global_position = _leap_from.lerp(_leap_to, t)
+		_air = sin(t * PI)
 	else:
 		_steer(Vector2.ZERO, 9.0, delta)
 	if _act_time <= 0.0:
+		if _attack == EnemyStats.Attack.LEAP:
+			_land()
 		_act = Act.RECOVER
 		_act_time = stats.recover * 0.5
-		_charging = false
 		_attack_wait = stats.recover * randf_range(0.8, 1.6) * (0.5 if mood == Mood.FURIOUS else 1.0)
+
+
+func _land() -> void:
+	_air = 0.0
+	world.fx.ring(global_position, LEAP_RADIUS, Game.BLOOD, 0.4)
+	world.fx.burst(global_position + Vector2(0, 26), Vector2.ZERO, 18, Color("7a6558"), 320.0)
+	world.shake(11.0)
+	Sfx.play("kill", 0.0)
+	if global_position.distance_to(world.player.global_position) < LEAP_RADIUS:
+		world.player.hurt(global_position, 520.0, stats.title)
 
 
 func _hit_player_in_reach() -> void:
 	var to_player := world.player.global_position - global_position
-	var spread := PI if stats.style == EnemyStats.Style.BOSS else deg_to_rad(55)
+	# Dashing past still counts as passing through the swing.
+	var all_round := stats.style == EnemyStats.Style.BOSS or world.player.is_dashing()
+	var spread := PI if all_round else deg_to_rad(55)
 	if to_player.length() < stats.reach + 8.0 and absf(_strike_dir.angle_to(to_player)) <= spread:
-		world.player.hurt(global_position)
+		world.player.hurt(global_position, 420.0, stats.title)
 
 
 func is_attacking() -> bool:
@@ -284,7 +346,7 @@ func is_guarding() -> bool:
 
 
 func take_hit(damage: int, dir: Vector2, push := 300.0, heavy := false) -> void:
-	if hp <= 0:
+	if hp <= 0 or _air > 0.0:
 		return
 	if is_guarding() and absf(_face.angle_to(-dir)) < GUARD_ANGLE:
 		velocity = dir * push * 0.6
@@ -293,10 +355,14 @@ func take_hit(damage: int, dir: Vector2, push := 300.0, heavy := false) -> void:
 			world.on_blocked(self, dir)
 			return
 		_guard_broken = 2.0
+		world.guards_broken += 1
 		world.fx.word(global_position, tr("W_GUARD"), Game.GOLD)
 	var is_boss := stats.style == EnemyStats.Style.BOSS
 	hp = 0 if mood == Mood.BROKEN and not is_boss else maxi(hp - damage, 0)
 	_flash = 0.12
+	if is_boss and _has_second_wind and hp > 0 and hp <= stats.max_hp / 2:
+		_has_second_wind = false
+		world.on_second_wind(self)
 	frighten(0.14 / stats.size)
 	if not is_boss:
 		velocity = dir * push / (stats.size * stats.size)
@@ -330,6 +396,7 @@ func _draw() -> void:
 	var fear := clampf((50.0 - nerve) / 40.0, 0.0, 1.0)
 	var tremble := Vector2(randf_range(-1, 1), randf_range(-0.5, 0.5)) * fear * 1.8
 	var bob := Vector2(0, absf(sin(_walk)) * -3.0)
+	bob.y -= _air * 130.0
 	draw_set_transform(tremble + bob, 0.0, Vector2(1.0, lerpf(1.0, 0.88, fear)) * figure)
 	var weapon_behind := _face.y < -0.2
 	if weapon_behind:
@@ -344,7 +411,7 @@ func _draw() -> void:
 	if _alert > 0.0:
 		_draw_alert(color)
 
-	if _act == Act.STRIKE and stats.style != EnemyStats.Style.RANGED and not _charging:
+	if _act == Act.STRIKE and _attack in [EnemyStats.Attack.SWING, EnemyStats.Attack.SWEEP]:
 		var fade := clampf(_act_time / 0.14, 0.0, 1.0)
 		var spread := PI * 0.95 if stats.style == EnemyStats.Style.BOSS else deg_to_rad(55)
 		Ink.crescent(self, _strike_dir.angle(), spread, stats.reach * 0.6, stats.reach, Color(Game.BLOOD, fade), Vector2(0, -12))
@@ -360,9 +427,19 @@ func _draw_nerve_ring(color: Color) -> void:
 func _draw_warning() -> void:
 	var t := clampf(1.0 - _act_time / _windup_length(), 0.05, 1.0)
 	var tint := Color(Game.BLOOD, 0.14 + 0.26 * t)
-	if stats.style == EnemyStats.Style.RANGED:
+	if _attack == EnemyStats.Attack.LEAP:
+		var spot := _leap_to - global_position
+		draw_circle(spot, LEAP_RADIUS * t, tint)
+		draw_arc(spot, LEAP_RADIUS, 0, TAU, 48, Color(Game.BLOOD, 0.8), 2.5, true)
+	elif _attack == EnemyStats.Attack.FAN or _attack == EnemyStats.Attack.RING:
+		var count := 5 if _attack == EnemyStats.Attack.FAN else 12
+		for i in count:
+			var turn := (i - 2) * 0.24 if count == 5 else TAU * (i + 0.5) / 12.0
+			var dir := _strike_dir.rotated(turn)
+			draw_line(Vector2(0, -24) + dir * 40.0, Vector2(0, -24) + dir * (60.0 + 260.0 * t), tint, 2.0 + 2.0 * t, true)
+	elif stats.style == EnemyStats.Style.RANGED:
 		draw_line(Vector2(0, -24), Vector2(0, -24) + _strike_dir * 420.0 * t, tint, 2.0 + 3.0 * t, true)
-	elif _charging:
+	elif _attack == EnemyStats.Attack.CHARGE:
 		var side := _strike_dir.orthogonal() * 34.0
 		var end := _strike_dir * 330.0 * t
 		draw_colored_polygon(PackedVector2Array([side, side + end, end - side, -side]), tint)
@@ -376,10 +453,7 @@ func _draw_warning() -> void:
 func _draw_mask(color: Color) -> void:
 	Ink.dot(self, Vector2(0, -38), 14.5, Game.INK)
 	Ink.dot(self, Vector2(0, -38), 12.5, stats.cloak.darkened(0.25))
-	if stats.style == EnemyStats.Style.BOSS:
-		for side: float in [-1.0, 1.0]:
-			Ink.shape(self, PackedVector2Array([Vector2(side * 7, -49), Vector2(side * 20, -62),
-				Vector2(side * 13, -42)]), Game.GOLD, 2.0)
+	Ink.headgear(self, Vector2(0, -38), 0.098, stats.gear)
 	if _face.y < -0.55:
 		return # Seen from behind.
 	var c := Vector2(0, -37) + _face * Vector2(4.0, 2.5)
@@ -423,6 +497,12 @@ func _draw_weapon() -> void:
 		swing = 1.1
 	elif mood == Mood.SHAKEN:
 		swing = 0.25 # Holds the sword out as a guard.
+	if stats.gear == EnemyStats.Gear.AXE:
+		_draw_axe(hand, angle + swing)
+		return
+	if stats.gear == EnemyStats.Gear.STAFF:
+		_draw_staff(hand)
+		return
 	Ink.sword(self, hand, angle + swing, 36.0, Color("a9a6ad"))
 	if stats.gear == EnemyStats.Gear.SHIELD:
 		_draw_shield()
@@ -439,6 +519,27 @@ func _draw_alert(color: Color) -> void:
 		Ink.dot(self, at + Vector2(0, 8), 3.0, fade)
 	elif mood >= Mood.SHAKEN:
 		Ink.shape(self, PackedVector2Array([at + Vector2(0, -12), at + Vector2(6, 0), at + Vector2(4, 6), at + Vector2(-4, 6), at + Vector2(-6, 0)]), fade, 2.0)
+
+
+func _draw_axe(hand: Vector2, angle: float) -> void:
+	var dir := Vector2.from_angle(angle)
+	var side := dir.orthogonal()
+	var tip := hand + dir * 40.0
+	draw_line(hand - dir * 12.0, tip, Game.INK, 6.0, true)
+	draw_line(hand - dir * 12.0, tip, Color("6b4a30"), 3.0, true)
+	for s: float in [-1.0, 1.0]:
+		Ink.shape(self, PackedVector2Array([tip - dir * 12.0, tip - dir * 18.0 + side * s * 17.0, tip + side * s * 20.0,
+			tip + dir * 5.0 + side * s * 15.0, tip - dir * 2.0]), Color("a9a6ad"), 2.0)
+
+
+func _draw_staff(hand: Vector2) -> void:
+	var x := hand.x + signf(_face.x + 0.01) * 5.0
+	draw_line(Vector2(x, 0), Vector2(x, -66), Game.INK, 5.5, true)
+	draw_line(Vector2(x, 0), Vector2(x, -66), Game.GOLD, 3.0, true)
+	draw_arc(Vector2(x, -74), 8.0, 0, TAU, 20, Game.INK, 6.0, true)
+	draw_arc(Vector2(x, -74), 8.0, 0, TAU, 20, Game.GOLD, 3.0, true)
+	if _act == Act.WINDUP:
+		Ink.dot(self, Vector2(x, -74), 5.0, Game.BLOOD)
 
 
 func _draw_shield() -> void:

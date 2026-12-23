@@ -123,6 +123,24 @@ static func portrait(c: CanvasItem, center: Vector2, k: float, nerve: float, loo
 	ellipse(c, center + Vector2(0, 74) * k, Vector2(lerpf(26.0, 13.0, fear), lerpf(3.0, 19.0, fear)) * k, Game.INK, 24)
 
 
+## What a boss wears. Same units as portrait().
+static func headgear(c: CanvasItem, center: Vector2, k: float, gear: EnemyStats.Gear) -> void:
+	match gear:
+		EnemyStats.Gear.HORNS:
+			for side: float in [-1.0, 1.0]:
+				shape(c, PackedVector2Array([center + Vector2(side * 70, -110) * k, center + Vector2(side * 205, -245) * k,
+					center + Vector2(side * 128, -42) * k]), Game.GOLD, maxf(5.0 * k, 2.0))
+		EnemyStats.Gear.STAFF:
+			shape(c, PackedVector2Array([center + Vector2(-92, -118) * k, center + Vector2(-104, -215) * k, center + Vector2(0, -320) * k,
+				center + Vector2(104, -215) * k, center + Vector2(92, -118) * k]), Game.BONE, maxf(5.0 * k, 2.0))
+			# A single staring eye.
+			ellipse(c, center + Vector2(0, -200) * k, Vector2(62, 34) * k, Game.BLOOD, 20)
+			dot(c, center + Vector2(0, -200) * k, 17.0 * k, Game.INK)
+		EnemyStats.Gear.AXE:
+			shape(c, PackedVector2Array([center + Vector2(-122, -70) * k, center + Vector2(-60, -165) * k, center + Vector2(0, -225) * k,
+				center + Vector2(60, -165) * k, center + Vector2(122, -70) * k, center + Vector2(0, -98) * k]), Color("151217"), maxf(5.0 * k, 2.0))
+
+
 ## Smooth closed outline through the given points.
 static func _curve(center: Vector2, k: float, points: Array) -> PackedVector2Array:
 	var result := PackedVector2Array()

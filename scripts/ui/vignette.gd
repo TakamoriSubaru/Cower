@@ -22,7 +22,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var target := Color(0, 0, 0, 0.75).lerp(Color(0.34, 0.02, 0.04, 0.85), world.dread)
-	if world.player and world.player.hp <= 2:
+	if world.player and world.player.max_hp > 1 and world.player.hp <= 2:
 		target = target.lerp(Color(0.6, 0.02, 0.04, 1.0), 0.4 + 0.25 * sin(Time.get_ticks_msec() * 0.006))
 	_tint = _tint.lerp(target, minf(1.0, 5.0 * delta))
 	self_modulate = _tint

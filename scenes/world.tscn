@@ -16,6 +16,10 @@
 [ext_resource type="Resource" path="res://data/zealot.tres" id="14"]
 [ext_resource type="Script" path="res://scripts/world/torches.gd" id="15"]
 
+[ext_resource type="Resource" path="res://data/executioner.tres" id="16"]
+[ext_resource type="Resource" path="res://data/preacher.tres" id="17"]
+[ext_resource type="Script" path="res://scripts/world/tutorial.gd" id="18"]
+
 [sub_resource type="CanvasItemMaterial" id="Glow"]
 blend_mode = 1
 
@@ -42,11 +46,18 @@ enemy_types = Dictionary[String, ExtResource("12")]({
 "captain": ExtResource("10"),
 "shield": ExtResource("13"),
 "zealot": ExtResource("14"),
+"executioner": ExtResource("16"),
+"preacher": ExtResource("17"),
 "warlord": ExtResource("11")
 })
 
 [node name="Arena" type="Node2D" parent="."]
 script = ExtResource("2")
+
+[node name="Tutorial" type="Node2D" parent="." node_paths=PackedStringArray("world")]
+z_index = 1
+script = ExtResource("18")
+world = NodePath("..")
 
 [node name="Stains" type="Node2D" parent="."]
 script = ExtResource("3")

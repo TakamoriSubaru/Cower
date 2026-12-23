@@ -11,6 +11,7 @@ const FEAR := Color("7fb8d0")
 const SAVE_PATH := "user://unnerve.cfg"
 
 var best_score := 0
+var tutorial_done := false
 var music_volume := 0.7
 var sound_volume := 0.8
 var shake := true
@@ -27,6 +28,7 @@ func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		best_score = cfg.get_value("save", "best_score", 0)
+		tutorial_done = cfg.get_value("save", "tutorial_done", false)
 		music_volume = cfg.get_value("settings", "music", music_volume)
 		sound_volume = cfg.get_value("settings", "sound", sound_volume)
 		shake = cfg.get_value("settings", "shake", shake)
@@ -66,6 +68,7 @@ func submit_score(score: int) -> bool:
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("save", "best_score", best_score)
+	cfg.set_value("save", "tutorial_done", tutorial_done)
 	cfg.set_value("settings", "music", music_volume)
 	cfg.set_value("settings", "sound", sound_volume)
 	cfg.set_value("settings", "shake", shake)

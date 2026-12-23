@@ -29,6 +29,15 @@ var kills := 0
 var executed := 0
 var spared := 0
 var close_calls := 0
+var falls := 0 ## Times the player died and retried.
+var hits := 0
+var deflects := 0
+var roars := 0
+var guards_broken := 0
+var one_mistake := false ## Any hit is fatal. Score counts double.
+var training := false
+var mind_open := false ## Set by main.gd while the Mind View is up.
+var killer := "" ## Translation key of whoever landed the last hit.
 var warlord_ran := false
 var boons: Array[String] = []
 var nerve_history := PackedFloat32Array() ## Average nerve over the fight.
@@ -46,6 +55,7 @@ var _boon_due := false
 var _choosing := false
 var _sample_wait := 0.0
 var _mercy := 0
+var _checkpoint := {} ## State at the start of the current wave, for retrying it.
 
 @onready var fx: Fx = $Fx
 @onready var stains: Stains = $Stains
@@ -53,17 +63,47 @@ var _mercy := 0
 @onready var camera: Camera2D = $Camera
 
 
-func start() -> void:
+func start(one_mistake_mode := false, as_training := false) -> void:
 	clear()
+	falls = 0
+	one_mistake = one_mistake_mode
+	training = as_training
 	running = true
 	_wave_wait = 0.8
 	player = player_scene.instantiate()
 	player.world = self
 	player.position = FIELD.get_center()
+	if one_mistake:
+		player.max_hp = 1
+		player.hp = 1
 	player.died.connect(_finish.bind(false))
 	actors.add_child(player)
 	score_changed.emit(score)
 	life_changed.emit(player.hp)
+
+
+## Starts again from the beginning of the wave the player died in.
+func retry() -> void:
+	var saved := _checkpoint
+	var fallen := falls + 1
+	start(one_mistake)
+	falls = fallen
+	for key: String in saved.stats:
+		set(key, saved.stats[key])
+	boons.assign(saved.boons)
+	nerve_history = saved.history
+	player.max_hp = saved.max_hp
+	player.hp = mini(maxi(saved.hp, 3), saved.max_hp)
+	score_changed.emit(score)
+	life_changed.emit(player.hp)
+
+
+func _save_checkpoint() -> void:
+	var stats := {}
+	for key: String in ["wave", "score", "dread", "kills", "executed", "spared", "close_calls"]:
+		stats[key] = get(key)
+	_checkpoint = {"stats": stats, "boons": boons.duplicate(), "history": nerve_history.duplicate(),
+		"hp": player.hp, "max_hp": player.max_hp}
 
 
 func clear() -> void:
@@ -86,6 +126,12 @@ func clear() -> void:
 	executed = 0
 	spared = 0
 	close_calls = 0
+	hits = 0
+	deflects = 0
+	roars = 0
+	guards_broken = 0
+	killer = ""
+	training = false
 	warlord_ran = false
 	boons.clear()
 	nerve_history.clear()
@@ -131,7 +177,7 @@ func boss() -> Enemy:
 
 ## Only a few enemies may attack at once, so a crowd stays readable.
 func may_attack(who: Enemy) -> bool:
-	if player.hp <= 0:
+	if player.hp <= 0 or who.passive:
 		return false
 	if who.stats.style == EnemyStats.Style.BOSS:
 		return true
@@ -139,11 +185,11 @@ func may_attack(who: Enemy) -> bool:
 	for enemy in _enemies:
 		if enemy.is_attacking():
 			busy += 1
-	return busy < (2 if wave < 4 else 3 if wave < 8 else 4)
+	return busy < (2 if wave < 5 or one_mistake else 3)
 
 
-func spawn_bolt(at: Vector2, dir: Vector2) -> void:
-	_free_bolt().launch(at, dir)
+func spawn_bolt(at: Vector2, dir: Vector2, by: String) -> void:
+	_free_bolt().launch(at, dir, by)
 	Sfx.play("bolt", -8.0)
 
 
@@ -177,11 +223,13 @@ func player_slash(who: Player, angle: float, spread: float, reach: float, heavy:
 			var to := bolt.global_position - who.global_position
 			if to.length() < reach + 24.0 and absf(facing.angle_to(to)) < spread + 0.3:
 				bolt.deflect(facing)
+				deflects += 1
 				fx.burst(bolt.global_position, facing, 6, Game.GOLD)
 				Sfx.play("deflect", -4.0)
 
 
 func player_roar(who: Player, radius: float) -> void:
+	roars += 1
 	Sfx.play("roar", 0.0, 0.03)
 	fx.ring(who.global_position, radius, Game.BLOOD, 0.6)
 	fx.ring(who.global_position, radius * 0.7, Game.GOLD, 0.5)
@@ -227,7 +275,20 @@ func on_blocked(enemy: Enemy, dir: Vector2) -> void:
 	shake(2.0)
 
 
+## A boss at half health calls for help and shakes off its fear.
+func on_second_wind(enemy: Enemy) -> void:
+	enemy.shock = 0.0
+	dread *= 0.4
+	_queue.append_array(enemy.stats.second_wind)
+	_spawn_wait = 0.4
+	fx.ring(enemy.global_position, 220.0, Game.GOLD, 0.6)
+	Sfx.play("roar", -2.0)
+	shake(12.0)
+	slow(500)
+
+
 func on_enemy_hit(enemy: Enemy, dir: Vector2) -> void:
+	hits += 1
 	fx.burst(enemy.global_position, dir, 7, Game.BLOOD)
 	Sfx.play("hit", -4.0)
 	shake(3.0)
@@ -271,12 +332,18 @@ func on_enemy_escaped(enemy: Enemy) -> void:
 	var inside := enemy.global_position.clamp(FIELD.position + Vector2(50, 90), FIELD.end - Vector2(50, 30))
 	_award(inside, roundi(enemy.stats.score * 1.5), tr("W_SPARED"), Game.FEAR)
 	Sfx.play("spare", -7.0)
-	if _mercy >= spared_per_heal() and player.hp > 0 and player.hp < player.max_hp:
+	if one_mistake:
+		# No lives to give back, so mercy returns the roar instead.
+		if _mercy >= spared_per_heal():
+			_mercy = 0
+			player.roar_wait = 0.0
+			fx.word(player.global_position, tr("W_ROAR"), Game.GOLD, 22)
+	elif _mercy >= spared_per_heal() and player.hp > 0 and player.hp < player.max_hp:
 		_mercy = 0
 		player.heal()
 		life_changed.emit(player.hp)
 		fx.word(player.global_position, tr("W_LIFE"), Game.GOLD, 22)
-	if enemy.stats.style == EnemyStats.Style.BOSS:
+	if enemy.stats == enemy_types["warlord"]:
 		warlord_ran = true
 	_remove(enemy)
 
@@ -317,6 +384,8 @@ func _physics_process(delta: float) -> void:
 		return
 	dread = maxf(0.0, dread - DREAD_DECAY * (0.5 if has_boon("MEMORY") else 1.0) * delta)
 	_sample_nerve(delta)
+	if training:
+		return # tutorial.gd decides what appears.
 	if not _queue.is_empty():
 		_spawn_wait -= delta
 		if _spawn_wait <= 0.0:
@@ -325,7 +394,7 @@ func _physics_process(delta: float) -> void:
 	elif _enemies.is_empty() and _boon_due:
 		_boon_due = false
 		_choosing = true
-		boon_offered.emit(Boons.offer(boons))
+		boon_offered.emit(Boons.offer(boons, one_mistake))
 	elif _enemies.is_empty() and not _choosing:
 		_wave_wait -= delta
 		if _wave_wait <= 0.0:
@@ -347,6 +416,7 @@ func _sample_nerve(delta: float) -> void:
 
 
 func _next_wave() -> void:
+	_save_checkpoint()
 	var data := Waves.LIST[wave]
 	wave += 1
 	_boon_due = wave in Boons.OFFER_AFTER
@@ -359,17 +429,35 @@ func _next_wave() -> void:
 	wave_started.emit(wave)
 
 
-func _spawn(type: String) -> void:
+func _spawn(type: String) -> Enemy:
 	var enemy: Enemy = enemy_scene.instantiate()
 	enemy.stats = enemy_types[type]
 	enemy.world = self
 	# Never use the gate the player is standing next to.
 	var gates := GATES.duplicate()
 	gates.sort_custom(func(a, b): return a.distance_to(player.position) > b.distance_to(player.position))
-	var gate: Vector2 = gates[0] if type == "warlord" else gates[randi() % 3]
+	var gate: Vector2 = gates[0] if enemy.stats.style == EnemyStats.Style.BOSS else gates[randi() % 3]
 	enemy.position = gate + (gate - FIELD.get_center()).normalized() * 26.0
 	_enemies.append(enemy)
 	actors.add_child(enemy)
+	return enemy
+
+
+## Tutorial only: puts an enemy straight on the floor.
+func place(type: String, at: Vector2, is_passive: bool) -> Enemy:
+	var enemy := _spawn(type)
+	enemy.position = at
+	enemy.passive = is_passive
+	fx.ring(at, 50.0, Game.GOLD, 0.4)
+	return enemy
+
+
+func remove_all_enemies() -> void:
+	for enemy in _enemies:
+		enemy.queue_free()
+	_enemies.clear()
+	for bolt in _bolts:
+		bolt.retire()
 
 
 func _remove(enemy: Enemy) -> void:
@@ -378,13 +466,15 @@ func _remove(enemy: Enemy) -> void:
 	if _enemies.is_empty() and _queue.is_empty():
 		slow(450) # Let the last blow of a wave land.
 	if enemy.stats.style == EnemyStats.Style.BOSS:
-		# Without the Warlord nobody wants to fight.
+		# Without their leader nobody wants to fight.
 		dread = 1.0
 		for other in _enemies:
 			other.frighten(1.0)
 
 
 func _award(at: Vector2, points: int, note: String, color: Color) -> void:
+	if one_mistake:
+		points *= 2
 	score += points
 	score_changed.emit(score)
 	fx.word(at, ("%s  +%d" % [note, points]).strip_edges(), color, 18)

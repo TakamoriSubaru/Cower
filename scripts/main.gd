@@ -1,7 +1,7 @@
 extends Node
 ## Switches between the title, the fight and the menus.
 
-enum State { TITLE, FIGHT, PAUSED, ENDED, BOON, HOW, SETTINGS }
+enum State { TITLE, FIGHT, PAUSED, ENDED, BOON, HOW, SETTINGS, MODE }
 
 const MIND_VIEW_SPEED := 0.2
 
@@ -9,10 +9,12 @@ var _state := State.TITLE
 var _before_settings := State.TITLE
 
 @onready var _world: World = $World
+@onready var _tutorial: Tutorial = $World/Tutorial
 @onready var _mind_view: MindView = %MindView
 @onready var _screens := {
 	State.TITLE: %Title, State.PAUSED: %Pause, State.ENDED: %Results,
 	State.BOON: %Boon, State.HOW: %How, State.SETTINGS: %Settings,
+	State.MODE: %Mode,
 }
 @onready var _cards: Array[BoonCard] = [%Card1, %Card2, %Card3]
 
@@ -20,14 +22,24 @@ var _before_settings := State.TITLE
 func _ready() -> void:
 	_world.finished.connect(_on_fight_finished)
 	_world.boon_offered.connect(_on_boon_offered)
-	%PlayButton.pressed.connect(_start_fight)
+	%PlayButton.pressed.connect(_set_state.bind(State.MODE))
+	%TutorialButton.pressed.connect(_start_tutorial)
+	_tutorial.finished.connect(_on_tutorial_finished)
+	%OneCard.id = "ONE"
+	%SixCard.id = "SIX"
+	%SixCard.number = 2
+	%OneCard.pressed.connect(_start_fight.bind(true))
+	%SixCard.pressed.connect(_start_fight.bind(false))
+	%ModeBackButton.pressed.connect(_set_state.bind(State.TITLE))
+	%RetryButton.pressed.connect(_retry)
+	%BossesButton.pressed.connect(_flip_how_page)
 	%HowButton.pressed.connect(_set_state.bind(State.HOW))
 	%HowBackButton.pressed.connect(_set_state.bind(State.TITLE))
 	%QuitButton.pressed.connect(get_tree().quit)
 	%QuitButton.visible = not OS.has_feature("web")
 	%ResumeButton.pressed.connect(_set_state.bind(State.FIGHT))
 	for button: Button in [%RestartButton, %AgainButton]:
-		button.pressed.connect(_start_fight)
+		button.pressed.connect(_restart)
 	for button: Button in [%PauseTitleButton, %ResultsTitleButton]:
 		button.pressed.connect(_to_title)
 	for button: Button in [%SettingsButton, %PauseSettingsButton]:
@@ -45,6 +57,9 @@ func _process(_delta: float) -> void:
 		speed = _world.time_speed()
 		if _mind_view.visible:
 			speed = minf(speed, MIND_VIEW_SPEED)
+	if _tutorial.is_running() and _tutorial.step_id() == "DONE":
+		_mind_view.hide()
+	_world.mind_open = _mind_view.visible
 	Engine.time_scale = speed
 	Sfx.set_intensity(0.35 + 0.65 * _world.dread if _state == State.FIGHT else 0.0)
 
@@ -54,10 +69,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		match _state:
 			State.FIGHT: _set_state(State.PAUSED)
 			State.PAUSED: _set_state(State.FIGHT)
-			State.HOW: _set_state(State.TITLE)
+			State.HOW, State.MODE: _set_state(State.TITLE)
 			State.SETTINGS: _close_settings()
 	elif event.is_action_pressed("mind_view") and _state == State.FIGHT:
 		_mind_view.visible = not _mind_view.visible
+	elif _state == State.MODE and event is InputEventKey and event.pressed and event.physical_keycode in [KEY_1, KEY_2]:
+		_start_fight(event.physical_keycode == KEY_1)
 	elif _state == State.BOON and event is InputEventKey and event.pressed:
 		var index: int = event.physical_keycode - KEY_1
 		if index >= 0 and index < _cards.size():
@@ -71,11 +88,46 @@ func _notification(what: int) -> void:
 
 # --- Flow -------------------------------------------------------------------
 
-func _start_fight() -> void:
-	_world.start()
+func _start_fight(one_mistake: bool) -> void:
+	_world.start(one_mistake)
+	_enter_arena()
+
+
+func _start_tutorial() -> void:
+	_world.start(false, true)
+	_tutorial.begin()
+	_enter_arena()
+
+
+func _restart() -> void:
+	if _world.training:
+		_start_tutorial()
+	else:
+		_start_fight(_world.one_mistake)
+
+
+func _retry() -> void:
+	_world.retry()
+	_enter_arena()
+
+
+func _enter_arena() -> void:
 	_mind_view.hide()
 	_set_state(State.FIGHT)
 	_raise_curtain()
+
+
+func _on_tutorial_finished() -> void:
+	Game.tutorial_done = true
+	Game.save()
+	_world.clear()
+	_mind_view.hide()
+	_set_state(State.MODE)
+
+
+func _flip_how_page() -> void:
+	%Page.show_bosses = not %Page.show_bosses
+	%BossesButton.text = "MOODS" if %Page.show_bosses else "BOSSES"
 
 
 func _to_title() -> void:
@@ -116,6 +168,8 @@ func _on_fight_finished(won: bool) -> void:
 	%ExecutedValue.text = str(_world.executed)
 	%SparedValue.text = str(_world.spared)
 	%CloseValue.text = str(_world.close_calls)
+	%FallsValue.text = str(_world.falls)
+	%RetryButton.visible = not won
 	%Graph.values = _world.nerve_history
 	_set_state(State.ENDED)
 
@@ -132,7 +186,7 @@ func _result_title(won: bool) -> String:
 
 func _result_story(won: bool) -> String:
 	if not won:
-		return tr("END_LOST_TEXT") % _world.wave
+		return tr("KILLED_BY") % [tr(_world.killer), _world.wave]
 	return tr("END_RAN") if _world.warlord_ran else tr("END_STOOD")
 
 
@@ -179,7 +233,7 @@ func _set_state(state: State) -> void:
 	get_tree().paused = state != State.FIGHT
 	for key: State in _screens:
 		_screens[key].visible = key == state
-	var in_menu := state in [State.TITLE, State.HOW] or (state == State.SETTINGS and _before_settings == State.TITLE)
+	var in_menu := state in [State.TITLE, State.HOW, State.MODE] or (state == State.SETTINGS and _before_settings == State.TITLE)
 	%Hud.visible = not in_menu and state not in [State.BOON, State.ENDED]
 	%Shade.visible = state != State.FIGHT
 	%Shade.color.a = 0.84 if in_menu else 0.78
@@ -188,8 +242,9 @@ func _set_state(state: State) -> void:
 		get_viewport().gui_release_focus()
 		return
 	var first: Control = {
-		State.TITLE: %PlayButton, State.PAUSED: %ResumeButton, State.ENDED: %AgainButton,
+		State.TITLE: %PlayButton if Game.tutorial_done else %TutorialButton, State.PAUSED: %ResumeButton, State.ENDED: %RetryButton if %RetryButton.visible else %AgainButton,
 		State.BOON: %Card2, State.HOW: %HowBackButton, State.SETTINGS: %SettingsBackButton,
+		State.MODE: %OneCard,
 	}[state]
 	first.grab_focus()
 	var screen: Control = _screens[state]

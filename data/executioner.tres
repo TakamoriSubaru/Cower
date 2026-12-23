@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/enemy_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "EXECUTIONER"
+style = 2
+gear = 4
+attacks = Array[int]([2, 4])
+second_wind = Array[String](["blade", "blade", "blade"])
+max_hp = 26
+speed = 105.0
+courage = 6.0
+presence = 3.0
+reach = 118.0
+windup = 0.9
+recover = 1.2
+size = 1.6
+cloak = Color(0.17, 0.15, 0.18, 1)
+score = 700

@@ -27,7 +27,7 @@ static func paint(c: CanvasItem, id: String, at: Vector2, r: float, color: Color
 			for i in 3:
 				var x := (i - 1) * r * 0.42
 				_line(c, at, [Vector2(x + r * 0.22, -r * 0.62), Vector2(x - r * 0.22, r * 0.62)], w * (0.8 + i * 0.5), color)
-		"COAT":
+		"COAT", "SIX":
 			_line(c, at, [Vector2(-r * 0.55, -r * 0.55), Vector2(r * 0.55, -r * 0.55), Vector2(r * 0.5, r * 0.15),
 				Vector2(0, r * 0.7), Vector2(-r * 0.5, r * 0.15), Vector2(-r * 0.55, -r * 0.55)], w, color)
 			_line(c, at, [Vector2(0, -r * 0.28), Vector2(0, r * 0.28)], w, color)
@@ -42,7 +42,7 @@ static func paint(c: CanvasItem, id: String, at: Vector2, r: float, color: Color
 			_line(c, at, [Vector2(-r * 0.3, r * 0.22), Vector2(r * 0.3, r * 0.22)], w * 1.4, color)
 			for side: float in [-1.0, 1.0]:
 				c.draw_arc(at, r * 0.72, -0.6 if side > 0 else PI - 0.6, 0.6 if side > 0 else PI + 0.6, 10, Color(color, 0.7), w, true)
-		"CORNER":
+		"CORNER", "ONE":
 			_line(c, at, [Vector2(0, -r * 0.7), Vector2(r * 0.48, r * 0.12), Vector2(r * 0.34, r * 0.52), Vector2(0, r * 0.68),
 				Vector2(-r * 0.34, r * 0.52), Vector2(-r * 0.48, r * 0.12), Vector2(0, -r * 0.7)], w, color)
 			_line(c, at, [Vector2(-r * 0.12, r * 0.0), Vector2(r * 0.1, r * 0.18), Vector2(-r * 0.06, r * 0.4)], w, color)
