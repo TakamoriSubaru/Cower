@@ -1,0 +1,66 @@
+# Unnerve
+
+A one-room arena fighter where fear is a weapon. Enemies feel brave or scared depending on their health, their friends and how frightening you are. Scare them enough and they drop their swords and run.
+
+![Gameplay](docs/gameplay.gif)
+
+| | |
+|---|---|
+| Engine | Godot 4.8, GDScript, Compatibility renderer |
+| Genre | 2D top-down action |
+| Platforms | Web, Windows, Linux |
+| Length | 8 waves, a few minutes |
+| My role | *fill in* |
+| Time to make | *fill in* |
+| Contact | github.com/TakamoriSubaru |
+
+## Controls
+
+WASD move, left click slash, Space dash, right click roar, Tab read minds, Esc pause.
+
+## The main mechanic
+
+Each enemy runs a zero-order Sugeno fuzzy system with 3 inputs and 27 rules.
+
+```
+health, friends nearby, dread  ->  FuzzyNerve  ->  nerve 0..100  ->  mood  ->  behaviour
+```
+
+| Mood | What it does |
+|---|---|
+| Furious | Runs at you, shorter wind-up |
+| Steady | Circles and waits for an opening |
+| Shaken | Hangs back, archers miss, fights if cornered |
+| Broken | Drops its weapon and runs for a gate |
+
+This gives the player a choice. Three enemies spared restore one life. Killing one that is running spreads Dread, which scares the rest.
+
+Press Tab in a fight to see the memberships, the rules that fired and the result, live.
+
+![Mind View](docs/mind_view.png)
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `scripts/ai/fuzzy_nerve.gd` | The fuzzy system |
+| `scripts/actors/enemy.gd` | Senses, mood, behaviour, drawing |
+| `scripts/actors/player.gd` | Movement, slash, dash, roar |
+| `scripts/world/world.gd` | Waves, Dread, score, hits |
+| `scripts/world/waves.gd` | What each wave spawns |
+| `scripts/ui/` | HUD, Mind View, title mask |
+| `data/*.tres` | Enemy stats, editable in the Inspector |
+
+Patterns used: Flyweight (one fuzzy system shared by every enemy), Object Pool (arrows and sound players), Observer (signals from World to HUD), State (enemy moods and actions, game screens), and data-driven enemy types.
+
+## Tests
+
+```
+godot --headless -s tests/test_fuzzy_nerve.gd
+```
+
+Checks that memberships always sum to 1, and that more health, more friends or less dread always means more nerve.
+
+## Credits
+
+Fonts: Cinzel and Spectral (SIL Open Font License). Art is drawn in code and all sound is synthesised. Built with help from Claude (Anthropic).

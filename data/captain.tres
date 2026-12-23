@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/enemy_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Captain"
+max_hp = 7
+speed = 120.0
+courage = 14.0
+presence = 3.0
+reach = 86.0
+windup = 0.6
+recover = 0.8
+size = 1.22
+cloak = Color(0.52, 0.38, 0.16, 1)
+score = 300

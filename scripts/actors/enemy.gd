@@ -1,0 +1,407 @@
+class_name Enemy
+extends CharacterBody2D
+## An enemy whose behaviour comes from how brave it feels.
+##
+##   senses (health, friends, fear) -> FuzzyNerve -> nerve -> mood -> behaviour
+
+enum Mood { FURIOUS, STEADY, SHAKEN, BROKEN }
+enum Act { MOVE, WINDUP, STRIKE, RECOVER, STAGGER }
+
+const MOOD_NAMES := ["Furious", "Steady", "Shaken", "Broken"]
+const THINK_EVERY := 0.12
+const FRIEND_RADIUS := 210.0
+const NERVE_SPEED := 85.0 ## How fast feelings change, in points per second.
+## Each mood is entered at one value and left at another. The gap stops enemies
+## from flickering between two moods (hysteresis).
+const FURIOUS_ENTER := 72.0
+const FURIOUS_EXIT := 66.0
+const SHAKEN_ENTER := 47.0
+const SHAKEN_EXIT := 53.0
+const BROKEN_ENTER := 24.0
+const BROKEN_EXIT := 42.0
+
+static var brain := FuzzyNerve.new() ## Shared by every enemy.
+
+@export var stats: EnemyStats
+
+var world: World
+var hp := 1
+var nerve := 60.0
+var mood := Mood.STEADY
+var shock := 0.0 ## Personal fear on top of the global Dread. Fades quickly.
+var senses := {"vigor": 1.0, "company": 0.0, "dread": 0.0}
+
+var _act := Act.MOVE
+var _act_time := 0.0
+var _attack_wait := 0.0
+var _think_wait := 0.0
+var _target_nerve := 60.0
+var _face := Vector2.DOWN
+var _strike_dir := Vector2.DOWN
+var _charging := false
+var _entering := true
+var _circle_side := 1.0
+var _flash := 0.0
+var _walk := 0.0
+
+
+func _ready() -> void:
+	hp = stats.max_hp
+	_circle_side = [-1.0, 1.0].pick_random()
+	_attack_wait = randf_range(0.4, 1.4)
+	_think_wait = randf() * THINK_EVERY
+	collision_mask = 1 # Walls only, so it can walk in through a gate.
+
+
+func _physics_process(delta: float) -> void:
+	_flash -= delta
+	_attack_wait -= delta
+	_act_time -= delta
+	_think_wait -= delta
+	shock = maxf(0.0, shock - delta * 0.16)
+	if _think_wait <= 0.0:
+		_think_wait = THINK_EVERY
+		_feel()
+	nerve = move_toward(nerve, _target_nerve, NERVE_SPEED * delta)
+	_update_mood()
+
+	if _entering and World.FIELD.grow(-26).has_point(global_position):
+		_entering = false
+		collision_mask = 3
+	if mood == Mood.BROKEN and not World.FIELD.has_point(global_position):
+		world.on_enemy_escaped(self)
+		return
+
+	match _act:
+		Act.MOVE:
+			_move(delta)
+		Act.WINDUP:
+			_windup(delta)
+		Act.STRIKE:
+			_strike(delta)
+		Act.RECOVER, Act.STAGGER:
+			_steer(Vector2.ZERO, 7.0, delta)
+			if _act_time <= 0.0:
+				_act = Act.MOVE
+	move_and_slide()
+	_walk += velocity.length() * delta * 0.055
+	queue_redraw()
+
+
+# --- Feelings ---------------------------------------------------------------
+
+func _feel() -> void:
+	var friends := 0.0
+	for other in world.enemies():
+		if other != self and other.mood != Mood.BROKEN \
+				and other.global_position.distance_to(global_position) < FRIEND_RADIUS:
+			friends += other.stats.presence
+	senses.vigor = float(hp) / stats.max_hp
+	senses.company = clampf(friends / 4.0, 0.0, 1.0)
+	senses.dread = clampf(world.dread + shock, 0.0, 1.0)
+	_target_nerve = clampf(
+		brain.evaluate(senses.vigor, senses.company, senses.dread) + stats.courage, 0.0, 100.0)
+
+
+func _update_mood() -> void:
+	var before := mood
+	match mood:
+		Mood.FURIOUS:
+			if nerve < FURIOUS_EXIT:
+				mood = Mood.STEADY
+		Mood.STEADY:
+			if nerve > FURIOUS_ENTER:
+				mood = Mood.FURIOUS
+			elif nerve < SHAKEN_ENTER:
+				mood = Mood.SHAKEN
+		Mood.SHAKEN:
+			if nerve > SHAKEN_EXIT:
+				mood = Mood.STEADY
+			elif nerve < BROKEN_ENTER:
+				mood = Mood.BROKEN
+		Mood.BROKEN:
+			if nerve > BROKEN_EXIT:
+				mood = Mood.SHAKEN
+	if mood == before:
+		return
+	if mood == Mood.BROKEN:
+		_act = Act.MOVE
+		_charging = false
+		collision_mask = 1 # May leave through a gate.
+		world.on_enemy_broke(self)
+	elif before == Mood.BROKEN:
+		_entering = true # Walk back inside before the gates block it again.
+		world.fx.word(global_position, "rallied", Game.BONE)
+
+
+# --- Behaviour --------------------------------------------------------------
+
+func _move(delta: float) -> void:
+	var to_player := world.player.global_position - global_position
+	var distance := to_player.length()
+	var toward := to_player / maxf(distance, 0.01)
+	_face = toward
+	if _entering and mood != Mood.BROKEN:
+		_steer((World.FIELD.get_center() - global_position).normalized() * stats.speed, 8.0, delta)
+		return
+
+	var wish := Vector2.ZERO
+	var speed := stats.speed
+	var attack_range := stats.reach * 0.8
+	match mood:
+		Mood.FURIOUS:
+			speed *= 1.45
+			wish = toward if distance > attack_range * 0.8 else Vector2.ZERO
+		Mood.STEADY:
+			var hold := attack_range * 0.8 if _attack_wait <= 0.0 else attack_range + 60.0
+			wish = _keep_distance(toward, distance, hold)
+		Mood.SHAKEN:
+			speed *= 0.9
+			# Hangs back, but fights once its back is against a wall.
+			var cornered := not World.FIELD.grow(-34).has_point(global_position) and distance < 240.0
+			wish = _keep_distance(toward, distance, attack_range * 0.8 if cornered else maxf(210.0, attack_range))
+		Mood.BROKEN:
+			speed = 172.0
+			wish = _flee_direction()
+			_face = wish
+	_steer((wish + _separation()).limit_length(1.0) * speed, 7.0, delta)
+
+	if mood != Mood.BROKEN and _attack_wait <= 0.0 and distance < attack_range + 8.0 \
+			and world.may_attack(self):
+		_begin_windup(toward, distance)
+
+
+func _keep_distance(toward: Vector2, distance: float, hold: float) -> Vector2:
+	var gap := clampf((distance - hold) / 45.0, -1.0, 1.0)
+	var around := toward.orthogonal() * _circle_side * 0.55
+	if not World.FIELD.grow(-40).has_point(global_position + around * 60.0):
+		_circle_side *= -1.0
+	return toward * gap + around * (1.0 - absf(gap) * 0.6)
+
+
+## Heads for a gate that is close to me and far from the player.
+func _flee_direction() -> Vector2:
+	var best := World.GATES[0]
+	var best_cost := INF
+	for gate in World.GATES:
+		var cost := global_position.distance_to(gate) - 0.7 * world.player.global_position.distance_to(gate)
+		if cost < best_cost:
+			best_cost = cost
+			best = gate
+	return (best - global_position).normalized()
+
+
+func _separation() -> Vector2:
+	var push := Vector2.ZERO
+	for other in world.enemies():
+		if other == self:
+			continue
+		var away := global_position - other.global_position
+		var space := 27.0 * (stats.size + other.stats.size)
+		if away.length() < space:
+			push += away.normalized() * (1.0 - away.length() / space) * 1.4
+	return push
+
+
+func _steer(target: Vector2, sharpness: float, delta: float) -> void:
+	velocity = velocity.lerp(target, 1.0 - exp(-sharpness * delta))
+
+
+func _windup_length() -> float:
+	return stats.windup * (0.72 if mood == Mood.FURIOUS else 1.0)
+
+
+func _begin_windup(toward: Vector2, distance: float) -> void:
+	_act = Act.WINDUP
+	_act_time = _windup_length()
+	_strike_dir = toward
+	_charging = stats.style == EnemyStats.Style.BOSS and distance > 90.0 and randf() < 0.7
+	Sfx.play("windup", -14.0)
+
+
+func _windup(delta: float) -> void:
+	_steer(Vector2.ZERO, 10.0, delta)
+	var tracking := 3.5 if stats.style == EnemyStats.Style.RANGED else 1.2
+	var wanted := (world.player.global_position - global_position).angle()
+	_strike_dir = Vector2.from_angle(lerp_angle(_strike_dir.angle(), wanted, minf(1.0, tracking * delta)))
+	_face = _strike_dir
+	if _act_time > 0.0:
+		return
+	_act = Act.STRIKE
+	_act_time = 0.14
+	if stats.style == EnemyStats.Style.RANGED:
+		# A frightened archer has shaky hands.
+		var shake := 0.28 if mood == Mood.SHAKEN else 0.04
+		world.spawn_bolt(global_position, _strike_dir.rotated(randf_range(-shake, shake)))
+		return
+	Sfx.play("slash", -10.0, 0.2)
+	if _charging:
+		_act_time = 0.5
+	else:
+		velocity = _strike_dir * 260.0
+		_hit_player_in_reach()
+
+
+func _strike(delta: float) -> void:
+	if _charging:
+		velocity = _strike_dir * 640.0
+		if global_position.distance_to(world.player.global_position) < 48.0:
+			world.player.hurt(global_position)
+	else:
+		_steer(Vector2.ZERO, 9.0, delta)
+	if _act_time <= 0.0:
+		_act = Act.RECOVER
+		_act_time = stats.recover * 0.5
+		_charging = false
+		_attack_wait = stats.recover * randf_range(0.8, 1.6) * (0.5 if mood == Mood.FURIOUS else 1.0)
+
+
+func _hit_player_in_reach() -> void:
+	var to_player := world.player.global_position - global_position
+	var spread := PI if stats.style == EnemyStats.Style.BOSS else deg_to_rad(55)
+	if to_player.length() < stats.reach + 8.0 and absf(_strike_dir.angle_to(to_player)) <= spread:
+		world.player.hurt(global_position)
+
+
+func is_attacking() -> bool:
+	return _act == Act.WINDUP or _act == Act.STRIKE
+
+
+# --- Taking damage ----------------------------------------------------------
+
+func take_hit(damage: int, dir: Vector2, push := 300.0) -> void:
+	if hp <= 0:
+		return
+	var is_boss := stats.style == EnemyStats.Style.BOSS
+	hp = 0 if mood == Mood.BROKEN and not is_boss else maxi(hp - damage, 0)
+	_flash = 0.12
+	frighten(0.14 / stats.size)
+	if not is_boss:
+		velocity = dir * push / (stats.size * stats.size)
+		if mood != Mood.BROKEN:
+			_act = Act.STAGGER
+			_act_time = 0.24
+	if hp <= 0:
+		world.on_enemy_killed(self, dir)
+	else:
+		world.on_enemy_hit(self, dir)
+
+
+func frighten(amount: float) -> void:
+	shock = minf(shock + amount, 1.0)
+	_think_wait = 0.0
+
+
+# --- Drawing ----------------------------------------------------------------
+
+func _draw() -> void:
+	var color := Game.nerve_color(nerve)
+	var figure := stats.size * Ink.FIGURE_SCALE
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * figure)
+	Ink.ellipse(self, Vector2(0, 2), Vector2(20, 9), Color(0, 0, 0, 0.45))
+	_draw_nerve_ring(color)
+	draw_set_transform(Vector2.ZERO)
+	if _act == Act.WINDUP:
+		_draw_warning()
+
+	# Scared enemies tremble and crouch.
+	var fear := clampf((50.0 - nerve) / 40.0, 0.0, 1.0)
+	var tremble := Vector2(randf_range(-1, 1), randf_range(-0.5, 0.5)) * fear * 1.8
+	var bob := Vector2(0, absf(sin(_walk)) * -3.0)
+	draw_set_transform(tremble + bob, 0.0, Vector2(1.0, lerpf(1.0, 0.88, fear)) * figure)
+	var weapon_behind := _face.y < -0.2
+	if weapon_behind:
+		_draw_weapon()
+	if stats.title == "Captain":
+		_draw_banner()
+	Ink.cloak(self, 15.0, 33.0, -velocity.x * 0.03, _walk * 2.0, stats.cloak if _flash <= 0.0 else Color.WHITE)
+	_draw_mask(color)
+	if not weapon_behind:
+		_draw_weapon()
+	draw_set_transform(Vector2.ZERO)
+
+	if _act == Act.STRIKE and stats.style != EnemyStats.Style.RANGED and not _charging:
+		var fade := clampf(_act_time / 0.14, 0.0, 1.0)
+		var spread := PI * 0.95 if stats.style == EnemyStats.Style.BOSS else deg_to_rad(55)
+		Ink.crescent(self, _strike_dir.angle(), spread, stats.reach * 0.6, stats.reach, Color(Game.BLOOD, fade), Vector2(0, -12))
+
+
+## Ring on the floor: its length and its colour both show nerve.
+func _draw_nerve_ring(color: Color) -> void:
+	draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.45) * stats.size * Ink.FIGURE_SCALE)
+	draw_arc(Vector2.ZERO, 27.0, 0.0, TAU, 32, Color(0, 0, 0, 0.5), 5.0, true)
+	draw_arc(Vector2.ZERO, 27.0, -PI / 2, -PI / 2 + TAU * maxf(nerve, 1.0) / 100.0, 32, color, 4.0, true)
+
+
+func _draw_warning() -> void:
+	var t := clampf(1.0 - _act_time / _windup_length(), 0.05, 1.0)
+	var tint := Color(Game.BLOOD, 0.14 + 0.26 * t)
+	if stats.style == EnemyStats.Style.RANGED:
+		draw_line(Vector2(0, -24), Vector2(0, -24) + _strike_dir * 420.0 * t, tint, 2.0 + 3.0 * t, true)
+	elif _charging:
+		var side := _strike_dir.orthogonal() * 34.0
+		var end := _strike_dir * 330.0 * t
+		draw_colored_polygon(PackedVector2Array([side, side + end, end - side, -side]), tint)
+	elif stats.style == EnemyStats.Style.BOSS:
+		draw_circle(Vector2.ZERO, stats.reach * t, tint)
+		draw_arc(Vector2.ZERO, stats.reach, 0, TAU, 48, Color(Game.BLOOD, 0.6), 2.0, true)
+	else:
+		Ink.wedge(self, _strike_dir.angle(), deg_to_rad(55), stats.reach * t, tint)
+
+
+func _draw_mask(color: Color) -> void:
+	Ink.dot(self, Vector2(0, -38), 14.5, Game.INK)
+	Ink.dot(self, Vector2(0, -38), 12.5, stats.cloak.darkened(0.25))
+	if stats.style == EnemyStats.Style.BOSS:
+		for side: float in [-1.0, 1.0]:
+			Ink.shape(self, PackedVector2Array([Vector2(side * 7, -49), Vector2(side * 20, -62),
+				Vector2(side * 13, -42)]), Game.GOLD, 2.0)
+	if _face.y < -0.55:
+		return # Seen from behind.
+	var c := Vector2(0, -37) + _face * Vector2(4.0, 2.5)
+	Ink.shape(self, PackedVector2Array([c + Vector2(-8.5, -7), c + Vector2(0, -9.5), c + Vector2(8.5, -7),
+		c + Vector2(7, 4), c + Vector2(0, 10), c + Vector2(-7, 4)]), Game.BONE.lerp(color, 0.35), 2.0)
+	# The face tells you the mood before you read any number.
+	var fear := clampf((52.0 - nerve) / 35.0, 0.0, 1.0)
+	var rage := clampf((nerve - 62.0) / 18.0, 0.0, 1.0)
+	for side: float in [-1.0, 1.0]:
+		var eye := c + Vector2(side * 3.6, -1.0)
+		Ink.dot(self, eye, lerpf(2.0, 3.3, fear), Game.INK)
+		if fear > 0.3:
+			Ink.dot(self, eye, 1.0, Game.BONE)
+		var tilt := 2.6 * rage - 2.0 * fear
+		draw_line(eye + Vector2(-side * 2.8, -2.8 + tilt), eye + Vector2(side * 3.0, -3.6 - tilt * 0.5), Game.INK, 2.0, true)
+	if fear > 0.5:
+		Ink.ellipse(self, c + Vector2(0, 5.0), Vector2(1.8, 2.6), Game.INK, 10)
+	else:
+		draw_line(c + Vector2(-2.2, 5), c + Vector2(2.2, 5), Game.INK, 1.6, true)
+
+
+func _draw_weapon() -> void:
+	if mood == Mood.BROKEN:
+		return # Dropped it.
+	var hand := Vector2(_face.x * 13.0, -17.0 + _face.y * 6.0)
+	var angle := _face.angle()
+	if stats.style == EnemyStats.Style.RANGED:
+		draw_arc(hand, 15.0, angle - 1.2, angle + 1.2, 14, Game.INK, 6.0, true)
+		draw_arc(hand, 15.0, angle - 1.2, angle + 1.2, 14, Color("a57c4c"), 3.0, true)
+		var pull := 9.0 if _act == Act.WINDUP else 0.0
+		draw_polyline(PackedVector2Array([hand + Vector2.from_angle(angle - 1.2) * 15.0,
+			hand + _face * (5.0 - pull), hand + Vector2.from_angle(angle + 1.2) * 15.0]), Game.BONE, 1.4, true)
+		return
+	var swing := 0.8
+	if _act == Act.WINDUP:
+		swing = -1.9
+	elif _act == Act.STRIKE:
+		swing = 1.1
+	elif mood == Mood.SHAKEN:
+		swing = 0.25 # Holds the sword out as a guard.
+	Ink.sword(self, hand, angle + swing, 36.0, Color("a9a6ad"))
+
+
+func _draw_banner() -> void:
+	draw_line(Vector2(-13, -8), Vector2(-13, -84), Game.INK, 5.0, true)
+	draw_line(Vector2(-13, -8), Vector2(-13, -84), Game.GOLD, 2.4, true)
+	var wave := sin(Time.get_ticks_msec() * 0.005) * 3.0
+	Ink.shape(self, PackedVector2Array([Vector2(-13, -83), Vector2(-40, -80 + wave), Vector2(-33, -70 + wave),
+		Vector2(-41, -60 + wave), Vector2(-13, -58)]), Game.BLOOD, 2.0)

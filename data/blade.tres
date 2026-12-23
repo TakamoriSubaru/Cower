@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/enemy_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Blade"
+cloak = Color(0.33, 0.31, 0.37, 1)
