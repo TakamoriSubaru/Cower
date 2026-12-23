@@ -14,10 +14,13 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var center := size / 2.0
-	draw_arc(center, 214.0, 0, TAU, 96, Color(Game.GOLD, 0.25), 1.5, true)
-	for i in 48:
-		var dir := Vector2.from_angle(TAU * i / 48.0)
-		draw_line(center + dir * 220.0, center + dir * (232.0 if i % 4 == 0 else 226.0), Color(Game.GOLD, 0.4), 1.5, true)
-	draw_arc(center, 200.0, 0, TAU, 96, Color(0, 0, 0, 0.6), 12.0, true)
-	draw_arc(center, 200.0, -PI / 2, -PI / 2 + TAU * _nerve / 100.0, 96, Game.nerve_color(_nerve), 8.0, true)
-	Ink.portrait(self, center, 1.0, _nerve, (get_global_mouse_position() - global_position - center).limit_length(7.0))
+	var look := (get_global_mouse_position() - global_position - center).limit_length(7.0)
+	# One of the crowd has stepped forward.
+	var breath := sin(Time.get_ticks_msec() * 0.0016) * 3.0
+	var cloth := Color("1d171d")
+	Ink.lit_shape(self, PackedVector2Array([center + Vector2(-96, 96 + breath), center + Vector2(96, 96 + breath), center + Vector2(196, 176 + breath), center + Vector2(262, 480),
+		center + Vector2(-262, 480), center + Vector2(-196, 176 + breath)]), cloth.darkened(0.25), 6.0, 0.8)
+	for x: float in [-110.0, -48.0, 40.0, 118.0]:
+		draw_line(center + Vector2(x * 0.7, 160), center + Vector2(x * 1.5, 480), Color(0, 0, 0, 0.35), 7.0, true)
+	Ink.portrait(self, center, 1.0, _nerve, look, cloth.lightened(0.1))
+	draw_polyline(PackedVector2Array([center + Vector2(-124, 20), center + Vector2(-110, -94), center + Vector2(-62, -142), center + Vector2(-6, -166)]), Color(0.75, 0.42, 0.38, 0.65), 3.0, true)

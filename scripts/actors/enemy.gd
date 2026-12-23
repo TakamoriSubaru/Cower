@@ -8,6 +8,7 @@ enum Mood { FURIOUS, STEADY, SHAKEN, BROKEN }
 enum Act { MOVE, WINDUP, STRIKE, RECOVER, STAGGER }
 
 const MOOD_NAMES := ["MOOD_0", "MOOD_1", "MOOD_2", "MOOD_3"] ## Translation keys.
+const WARNING := Color("ff3b30") ## Brighter than anything on the floor.
 const LEAP_RADIUS := 92.0
 const GUARD_ANGLE := deg_to_rad(75)
 const THINK_EVERY := 0.12
@@ -386,7 +387,7 @@ func _draw() -> void:
 	var color := Game.nerve_color(nerve)
 	var figure := stats.size * Ink.FIGURE_SCALE
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * figure)
-	Ink.ellipse(self, Vector2(0, 2), Vector2(20, 9), Color(0, 0, 0, 0.45))
+	Ink.shadow(self, 17.0 * (1.0 - _air * 0.4))
 	_draw_nerve_ring(color)
 	draw_set_transform(Vector2.ZERO)
 	if _act == Act.WINDUP:
@@ -403,7 +404,13 @@ func _draw() -> void:
 		_draw_weapon()
 	if stats.gear == EnemyStats.Gear.BANNER:
 		_draw_banner()
-	Ink.cloak(self, 15.0, 33.0, -velocity.x * 0.03, _walk * 2.0, stats.cloak if _flash <= 0.0 else Color.WHITE)
+	var cloth := stats.cloak if _flash <= 0.0 else Color(1.6, 1.5, 1.4)
+	if stats.gear == EnemyStats.Gear.FLAIL:
+		_draw_halo()
+	elif stats.style == EnemyStats.Style.RANGED:
+		_draw_quiver()
+	Ink.robe(self, -velocity.x * 0.03, _walk * 2.0, cloth, _trim(), Color("3a2c2a"))
+	_draw_armour()
 	_draw_mask(color)
 	if not weapon_behind:
 		_draw_weapon()
@@ -426,11 +433,11 @@ func _draw_nerve_ring(color: Color) -> void:
 
 func _draw_warning() -> void:
 	var t := clampf(1.0 - _act_time / _windup_length(), 0.05, 1.0)
-	var tint := Color(Game.BLOOD, 0.14 + 0.26 * t)
+	var tint := Color(WARNING, 0.2 + 0.3 * t)
 	if _attack == EnemyStats.Attack.LEAP:
 		var spot := _leap_to - global_position
 		draw_circle(spot, LEAP_RADIUS * t, tint)
-		draw_arc(spot, LEAP_RADIUS, 0, TAU, 48, Color(Game.BLOOD, 0.8), 2.5, true)
+		draw_arc(spot, LEAP_RADIUS, 0, TAU, 48, Color(WARNING, 0.9), 3.0, true)
 	elif _attack == EnemyStats.Attack.FAN or _attack == EnemyStats.Attack.RING:
 		var count := 5 if _attack == EnemyStats.Attack.FAN else 12
 		for i in count:
@@ -445,20 +452,26 @@ func _draw_warning() -> void:
 		draw_colored_polygon(PackedVector2Array([side, side + end, end - side, -side]), tint)
 	elif stats.style == EnemyStats.Style.BOSS:
 		draw_circle(Vector2.ZERO, stats.reach * t, tint)
-		draw_arc(Vector2.ZERO, stats.reach, 0, TAU, 48, Color(Game.BLOOD, 0.6), 2.0, true)
+		draw_arc(Vector2.ZERO, stats.reach, 0, TAU, 48, Color(WARNING, 0.8), 2.5, true)
 	else:
 		Ink.wedge(self, _strike_dir.angle(), deg_to_rad(55), stats.reach * t, tint)
+		draw_arc(Vector2.ZERO, stats.reach, _strike_dir.angle() - deg_to_rad(55), _strike_dir.angle() + deg_to_rad(55), 20, Color(WARNING, 0.8), 2.0, true)
 
 
 func _draw_mask(color: Color) -> void:
-	Ink.dot(self, Vector2(0, -38), 14.5, Game.INK)
-	Ink.dot(self, Vector2(0, -38), 12.5, stats.cloak.darkened(0.25))
+	Ink.hood(self, stats.cloak.darkened(0.1) if _flash <= 0.0 else Color(1.6, 1.5, 1.4), _face * Vector2(4.0, 2.5), _face.y >= -0.55)
 	Ink.headgear(self, Vector2(0, -38), 0.098, stats.gear)
 	if _face.y < -0.55:
 		return # Seen from behind.
 	var c := Vector2(0, -37) + _face * Vector2(4.0, 2.5)
 	Ink.shape(self, PackedVector2Array([c + Vector2(-8.5, -7), c + Vector2(0, -9.5), c + Vector2(8.5, -7),
 		c + Vector2(7, 4), c + Vector2(0, 10), c + Vector2(-7, 4)]), Game.BONE.lerp(color, 0.35), 2.0)
+	# Shaded half, cheekbones and nose.
+	draw_colored_polygon(PackedVector2Array([c + Vector2(1.5, -8.6), c + Vector2(7.6, -6.4), c + Vector2(6.3, 3.6), c + Vector2(0.5, 9)]), Color(0.12, 0.07, 0.1, 0.26))
+	draw_line(c + Vector2(0.4, -2.5), c + Vector2(1.4, 2.2), Color(0.12, 0.07, 0.1, 0.5), 1.1, true)
+	for side: float in [-1.0, 1.0]:
+		draw_line(c + Vector2(side * 6.4, 1.8), c + Vector2(side * 3.4, 4.2), Color(0.12, 0.07, 0.1, 0.35), 1.0, true)
+	draw_line(c + Vector2(-7.2, -5.6), c + Vector2(-1.0, -8.0), Color(1, 1, 1, 0.45), 1.1, true)
 	if stats.feeds_on_fear:
 		# Zealots paint a red stripe across the mask.
 		draw_line(c + Vector2(0, -8), c + Vector2(0, 8), Game.BLOOD, 3.5, true)
@@ -519,6 +532,61 @@ func _draw_alert(color: Color) -> void:
 		Ink.dot(self, at + Vector2(0, 8), 3.0, fade)
 	elif mood >= Mood.SHAKEN:
 		Ink.shape(self, PackedVector2Array([at + Vector2(0, -12), at + Vector2(6, 0), at + Vector2(4, 6), at + Vector2(-4, 6), at + Vector2(-6, 0)]), fade, 2.0)
+
+
+func _trim() -> Color:
+	if stats.style == EnemyStats.Style.BOSS or stats.gear == EnemyStats.Gear.BANNER:
+		return Game.GOLD
+	return Color("8a7a66") if stats.gear != EnemyStats.Gear.FLAIL else Color("d8b48a")
+
+
+func _draw_armour() -> void:
+	var steel := Color("7d8590")
+	match stats.gear:
+		EnemyStats.Gear.SHIELD:
+			for side: float in [-1.0, 1.0]:
+				_draw_pauldron(side, steel, 6.0)
+		EnemyStats.Gear.BANNER, EnemyStats.Gear.HORNS, EnemyStats.Gear.AXE:
+			# Fur collar and heavy shoulders.
+			for side: float in [-1.0, 1.0]:
+				_draw_pauldron(side, Game.GOLD.darkened(0.1) if stats.gear != EnemyStats.Gear.AXE else steel.darkened(0.3), 7.0)
+			for i in 7:
+				Ink.dot(self, Vector2(-9.0 + i * 3.0, -27.0 + absf(i - 3.0) * -0.7), 2.7, Color("6d5a4b").lightened(0.12 * (i % 2)))
+		EnemyStats.Gear.STAFF:
+			draw_line(Vector2(-6, -30), Vector2(-7, -3), Game.BLOOD, 4.0, true)
+			draw_line(Vector2(7, -30), Vector2(9, -3), Game.BLOOD.darkened(0.3), 4.0, true)
+		EnemyStats.Gear.NONE:
+			if stats.style == EnemyStats.Style.MELEE:
+				_draw_pauldron(-1.0, Color("5b4433"), 5.0)
+
+
+func _draw_pauldron(side: float, color: Color, radius: float) -> void:
+	var at := Vector2(side * 11.0, -26.0)
+	Ink.dot(self, at, radius + 1.4, Game.INK)
+	Ink.dot(self, at, radius, color.darkened(0.25))
+	Ink.dot(self, at + Vector2(-1.2, -1.4), radius * 0.62, color.lightened(0.15))
+
+
+func _draw_quiver() -> void:
+	var lean := -signf(_face.x + 0.01)
+	var base := Vector2(lean * 9.0, -20.0)
+	var up := Vector2(lean * 0.45, -1.0).normalized()
+	for i in 3:
+		var from := base + Vector2((i - 1) * 2.4, 0)
+		draw_line(from, from + up * 26.0, Color("cbb894"), 1.4, true)
+		Ink.dot(self, from + up * 26.0, 2.0, Game.BLOOD)
+	draw_line(base - up * 6.0, base + up * 13.0, Game.INK, 9.5, true)
+	draw_line(base - up * 5.0, base + up * 12.0, Color("6b4a30"), 6.5, true)
+
+
+## Rays behind a zealot's head. They burn brighter the braver it is.
+func _draw_halo() -> void:
+	var center := Vector2(0, -40)
+	var glow := Game.GOLD.lerp(Game.BLOOD.lightened(0.2), nerve / 100.0)
+	for i in 9:
+		var dir := Vector2.from_angle(PI + PI * i / 8.0)
+		var length := 25.0 if i % 2 == 0 else 20.0
+		Ink.shape(self, PackedVector2Array([center + dir * 11.0 + dir.orthogonal() * 2.4, center + dir * length, center + dir * 11.0 - dir.orthogonal() * 2.4]), glow, 1.6)
 
 
 func _draw_axe(hand: Vector2, angle: float) -> void:

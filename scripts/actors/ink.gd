@@ -2,7 +2,7 @@ class_name Ink
 extends RefCounted
 ## Drawing helpers. All art in the game is drawn in code with these.
 
-const FIGURE_SCALE := 1.35 ## How large the characters are drawn.
+const FIGURE_SCALE := 1.42 ## How large the characters are drawn.
 
 
 static func ellipse(c: CanvasItem, center: Vector2, radius: Vector2, color: Color, steps := 24) -> void:
@@ -25,23 +25,81 @@ static func shape(c: CanvasItem, points: PackedVector2Array, color: Color, outli
 	c.draw_polyline(closed, Game.INK, outline, true)
 
 
-## A cloak seen from slightly above; `sway` moves the hem.
-static func cloak(c: CanvasItem, width: float, height: float, sway: float, phase: float, color: Color) -> void:
+## Filled shape lit from the upper left, with a dark outline.
+static func lit_shape(c: CanvasItem, points: PackedVector2Array, color: Color, outline := 2.5, depth := 0.45) -> void:
+	if Geometry2D.triangulate_polygon(points).is_empty():
+		# Fast movement can fold a shape over itself. Use its outer edge instead.
+		points = Geometry2D.convex_hull(points)
+		points.remove_at(points.size() - 1)
+		if points.size() < 3:
+			return
+	var low := points[0]
+	var high := points[0]
+	for p in points:
+		low = low.min(p)
+		high = high.max(p)
+	var size := (high - low).max(Vector2.ONE)
+	var colors := PackedColorArray()
+	for p in points:
+		var t := ((p.x - low.x) / size.x * 0.4 + (p.y - low.y) / size.y * 0.6)
+		colors.append(color.lightened(0.24 * (1.0 - t)).darkened(depth * t))
+	c.draw_polygon(points, colors)
+	var closed := points.duplicate()
+	closed.append(points[0])
+	c.draw_polyline(closed, Game.INK, outline, true)
+
+
+static func shadow(c: CanvasItem, width: float) -> void:
+	for i in 3:
+		ellipse(c, Vector2(3, 2), Vector2(width * (1.25 - i * 0.2), width * (0.55 - i * 0.09)), Color(0, 0, 0, 0.2))
+
+
+## Boots, robe, belt and shoulder cape. `sway` moves the hem, `phase` is the walk cycle.
+static func robe(c: CanvasItem, sway: float, phase: float, color: Color, trim: Color, tunic: Color) -> void:
 	sway = clampf(sway, -7.0, 7.0)
-	var points := PackedVector2Array()
-	points.append(Vector2(-width * 0.42, -height))
-	points.append(Vector2(width * 0.42, -height))
-	points.append(Vector2(width * 0.78, -height * 0.45))
-	for i in 7:
-		var x := lerpf(width, -width, i / 6.0)
-		var hem := sin(phase + i * 1.9) * 2.5 + (3.0 if i % 2 == 0 else -2.0)
-		points.append(Vector2(x + sway, hem))
-	points.append(Vector2(-width * 0.78, -height * 0.45))
-	shape(c, points, color)
-	# Fold lines give the cloth some depth.
-	var dark := color.darkened(0.35)
-	c.draw_line(Vector2(-width * 0.2, -height * 0.7), Vector2(-width * 0.42 + sway, -3), dark, 2.5, true)
-	c.draw_line(Vector2(width * 0.25, -height * 0.7), Vector2(width * 0.5 + sway, -3), dark, 2.5, true)
+	var step := sin(phase * 0.5) * 3.0
+	for side: float in [-1.0, 1.0]:
+		ellipse(c, Vector2(side * 6.0 + 1.0, 1.0 + side * step * 0.5), Vector2(5.5, 3.2), Game.INK, 12)
+	# Robe with a ragged hem.
+	var points := PackedVector2Array([Vector2(-7, -32), Vector2(7, -32), Vector2(12, -15)])
+	var hem := PackedVector2Array()
+	for i in 9:
+		var x := lerpf(16.0, -16.0, i / 8.0)
+		hem.append(Vector2(x + sway, sin(phase + i * 1.7) * 1.8 + (2.5 if i % 2 == 0 else -2.0)))
+	points.append_array(hem)
+	points.append(Vector2(-12, -15))
+	lit_shape(c, points, color)
+	# Open front showing the tunic.
+	c.draw_colored_polygon(PackedVector2Array([Vector2(-2.5, -28), Vector2(3.5, -28), Vector2(6.5 + sway * 0.7, -1), Vector2(-4.5 + sway * 0.7, -1)]), tunic.darkened(0.25))
+	c.draw_line(Vector2(3.5, -28), Vector2(6.5 + sway * 0.7, -1), Color(trim, 0.85), 1.6, true)
+	c.draw_line(Vector2(-2.5, -28), Vector2(-4.5 + sway * 0.7, -1), Color(trim, 0.85), 1.6, true)
+	# Folds.
+	for fold: Vector2 in [Vector2(-7, -11), Vector2(9, 11)]:
+		c.draw_colored_polygon(PackedVector2Array([Vector2(fold.x * 0.75, -22), Vector2(fold.y + 1.6 + sway, 0), Vector2(fold.y - 1.6 + sway, 0)]), Color(0, 0, 0, 0.28))
+	var border := PackedVector2Array()
+	for p in hem:
+		border.append(p + Vector2(0, -3))
+	c.draw_polyline(border, Color(trim, 0.7), 1.4, true)
+	# Belt.
+	c.draw_line(Vector2(-10.5, -15), Vector2(11, -15), Game.INK, 4.2, true)
+	c.draw_line(Vector2(-10, -15), Vector2(10.5, -15), Color("5a3d28"), 2.4, true)
+	dot(c, Vector2(1, -15), 2.2, trim)
+	# Shoulder cape, and light catching its edge.
+	lit_shape(c, PackedVector2Array([Vector2(-7, -34), Vector2(7, -34), Vector2(14, -23), Vector2(9, -18.5), Vector2(4, -21),
+		Vector2(0, -18), Vector2(-4, -21), Vector2(-9, -18.5), Vector2(-14, -23)]), color.lightened(0.1), 2.0, 0.3)
+	c.draw_polyline(PackedVector2Array([Vector2(-7, -33), Vector2(-13, -23.5), Vector2(-14.5 + sway * 0.8, -4)]), Color(1.0, 0.86, 0.66, 0.5), 1.3, true)
+
+
+## Pointed hood with a shaded opening that follows `look`.
+static func hood(c: CanvasItem, color: Color, look: Vector2, show_face: bool) -> void:
+	var tip := Vector2(-look.x * 1.6, 0)
+	lit_shape(c, PackedVector2Array([Vector2(-11, -26), Vector2(-14.5, -34), Vector2(-14, -43), Vector2(-9.5, -51), Vector2(-3, -55) + tip,
+		Vector2(1, -57) + tip * 1.5, Vector2(5, -54) + tip, Vector2(10.5, -50), Vector2(14.5, -42), Vector2(14.5, -34), Vector2(11, -26), Vector2(0, -23.5)]), color, 2.5, 0.35)
+	c.draw_polyline(PackedVector2Array([Vector2(-13, -35), Vector2(-12.7, -43), Vector2(-8.5, -50), Vector2(-2.5, -53.5) + tip]), Color(1.0, 0.86, 0.66, 0.5), 1.3, true)
+	if show_face:
+		ellipse(c, Vector2(0, -37.5) + look * 0.75, Vector2(10.5, 12.0), Game.INK, 20)
+	else:
+		c.draw_line(Vector2(0, -54), Vector2(look.x * 0.5, -28), Color(0, 0, 0, 0.3), 1.8, true)
 
 
 ## Crescent used by sword swings.
@@ -72,8 +130,14 @@ static func sword(c: CanvasItem, hand: Vector2, angle: float, length: float, col
 		hand + side * width * 0.5, hand + dir * length * 0.85 + side * width * 0.45,
 		hand + dir * length, hand + dir * length * 0.85 - side * width * 0.45,
 		hand - side * width * 0.5]), color, 2.0)
-	c.draw_line(hand + side * width * 1.5, hand - side * width * 1.5, Game.GOLD, 3.0, true)
-	c.draw_line(hand, hand - dir * 9.0, Game.INK, 4.0, true)
+	c.draw_colored_polygon(PackedVector2Array([hand + dir * 2.0, hand + dir * length * 0.96, hand + dir * length * 0.85 - side * width * 0.4,
+		hand - side * width * 0.42 + dir * 2.0]), color.darkened(0.38))
+	c.draw_line(hand - dir * 9.0, hand, Game.INK, 5.0, true)
+	c.draw_line(hand - dir * 8.0, hand, Color("5a3d28"), 2.6, true)
+	c.draw_line(hand + side * width * 1.5, hand - side * width * 1.5, Game.INK, 5.0, true)
+	c.draw_line(hand + side * width * 1.4, hand - side * width * 1.4, Game.GOLD, 2.6, true)
+	dot(c, hand - dir * 9.0, 2.2, Game.GOLD)
+	dot(c, hand - dir * 3.5, 3.6, Color("241c22"))
 
 
 ## Panel with cut corners, used by every menu.
@@ -111,6 +175,12 @@ static func portrait(c: CanvasItem, center: Vector2, k: float, nerve: float, loo
 	shape(c, _curve(center, k, [Vector2(0, -112), Vector2(66, -94), Vector2(88, -40), Vector2(72, 44),
 		Vector2(36, 104), Vector2(0, 128), Vector2(-36, 104), Vector2(-72, 44), Vector2(-88, -40), Vector2(-66, -94)]),
 		Game.BONE.lerp(tint, 0.3), 5.0 * k)
+	c.draw_colored_polygon(PackedVector2Array([center + Vector2(12, -108) * k, center + Vector2(62, -92) * k, center + Vector2(84, -38) * k,
+		center + Vector2(68, 44) * k, center + Vector2(34, 100) * k, center + Vector2(4, 122) * k, center + Vector2(16, 30) * k]), Color(0.12, 0.05, 0.09, 0.24))
+	for side: float in [-1.0, 1.0]:
+		c.draw_polyline(PackedVector2Array([center + Vector2(side * 70, 22) * k, center + Vector2(side * 44, 42) * k, center + Vector2(side * 36, 62) * k]), Color(0.12, 0.05, 0.09, 0.3), 4.0 * k, true)
+	c.draw_polyline(PackedVector2Array([center + Vector2(4, -14) * k, center + Vector2(13, 36) * k, center + Vector2(-2, 42) * k]), Color(0.12, 0.05, 0.09, 0.4), 4.0 * k, true)
+	c.draw_polyline(PackedVector2Array([center + Vector2(-80, -36) * k, center + Vector2(-60, -88) * k, center + Vector2(-8, -105) * k]), Color(1, 1, 1, 0.4), 4.0 * k, true)
 	c.draw_polyline(PackedVector2Array([center + Vector2(30, -108) * k, center + Vector2(14, -78) * k,
 		center + Vector2(34, -56) * k, center + Vector2(24, -36) * k]), Color(Game.INK, 0.8), 3.0 * k, true)
 	for side: float in [-1.0, 1.0]:

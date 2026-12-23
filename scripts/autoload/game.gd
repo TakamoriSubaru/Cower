@@ -8,7 +8,7 @@ const BLOOD := Color("c22a30")
 const BONE := Color("e8dcc4")
 const FEAR := Color("7fb8d0")
 
-const SAVE_PATH := "user://unnerve.cfg"
+const SAVE_PATH := "user://cower.cfg"
 
 var best_score := 0
 var tutorial_done := false

@@ -180,7 +180,7 @@ func _draw() -> void:
 	for ghost in _ghosts:
 		var tint := Color(Game.BLOOD, ghost.life * 1.6)
 		Ink.ellipse(self, ghost.pos - global_position + Vector2(0, -27), Vector2(17, 32), tint)
-	Ink.ellipse(self, Vector2(0, 2), Vector2(27, 11), Color(0, 0, 0, 0.45))
+	Ink.shadow(self, 24.0)
 
 	if hp <= 0:
 		Ink.ellipse(self, Vector2(0, -4), Vector2(28, 11), COAT)
@@ -196,7 +196,8 @@ func _draw() -> void:
 	else:
 		_draw_scarf()
 	draw_set_transform(Vector2(0, bob), 0.0, Vector2.ONE * Ink.FIGURE_SCALE)
-	Ink.cloak(self, 15.0, 34.0, -velocity.x * 0.03, _walk * 2.0, COAT)
+	_draw_coat_tails()
+	Ink.robe(self, -velocity.x * 0.03, _walk * 2.0, COAT, Game.GOLD, Color("6e1f24"))
 	_draw_head(seen_from_behind)
 	draw_set_transform(Vector2.ZERO)
 	if seen_from_behind:
@@ -207,16 +208,39 @@ func _draw() -> void:
 		_draw_slash()
 
 
+## The coat's red lining, thrown out behind while moving.
+func _draw_coat_tails() -> void:
+	var drag := (-velocity * 0.045).limit_length(13.0)
+	var flutter := sin(_walk * 2.0) * 2.0
+	for side: float in [-1.0, 1.0]:
+		Ink.lit_shape(self, PackedVector2Array([Vector2(side * 8, -22), Vector2(side * 13, -18), Vector2(side * 18, -2) + drag + Vector2(0, flutter * side),
+			Vector2(side * 10, 3) + drag * 0.8, Vector2(side * 5, -4)]), Game.BLOOD.darkened(0.25), 2.0)
+
+
+## Wide-brimmed hat, so the player never looks like one of the hooded crowd.
 func _draw_head(seen_from_behind: bool) -> void:
 	var look := aim * Vector2(4.0, 2.5)
-	Ink.dot(self, Vector2(0, -39), 14.5, Game.INK)
-	Ink.dot(self, Vector2(0, -39), 12.5, COAT.lightened(0.08))
+	Ink.ellipse(self, Vector2(0, -37), Vector2(9.5, 10.0), Game.INK)
 	if not seen_from_behind:
-		Ink.ellipse(self, Vector2(0, -37) + look, Vector2(8.5, 8.0), Game.INK)
+		Ink.ellipse(self, Vector2(0, -35) + look * 0.7, Vector2(7.0, 7.0), Color("171117"))
 		for side: float in [-1.0, 1.0]:
-			var eye := Vector2(side * 3.6, -37.5) + look * 1.25
-			draw_line(eye + Vector2(-1.8, -side * 0.9), eye + Vector2(1.8, side * 0.9), Game.GOLD, 2.6, true)
-	draw_line(Vector2(-9, -28), Vector2(9, -28), Game.BLOOD, 7.0, true)
+			var eye := Vector2(side * 3.4, -35.0) + look * 1.1
+			Ink.dot(self, eye, 3.4, Color(Game.GOLD, 0.22))
+			draw_line(eye + Vector2(-2.0, -side * 0.9), eye + Vector2(2.0, side * 0.9), Game.GOLD.lightened(0.25), 2.4, true)
+	draw_line(Vector2(-9, -28), Vector2(9, -28), Game.INK, 9.5, true)
+	draw_line(Vector2(-8.5, -28.5), Vector2(8.5, -28.5), Game.BLOOD, 6.5, true)
+	draw_line(Vector2(-8, -30), Vector2(4, -30), Game.BLOOD.lightened(0.25), 1.6, true)
+	var tilt := aim.x * 0.10
+	var brim := Vector2(look.x * 0.4, -42.0 + look.y * 0.5)
+	var points := PackedVector2Array()
+	for i in 22:
+		var a := TAU * i / 22.0
+		points.append(brim + Vector2(cos(a) * 22.5, sin(a) * 6.8 - absf(cos(a)) * 1.5).rotated(tilt))
+	Ink.lit_shape(self, points, COAT.lightened(0.12), 2.5)
+	Ink.lit_shape(self, PackedVector2Array([Vector2(-11, 0), Vector2(-9.5, -11), Vector2(-5, -15), Vector2(0, -12.5), Vector2(5, -15.5),
+		Vector2(9.5, -11), Vector2(11, 0), Vector2(0, 2.5)].map(func(p): return brim + Vector2(0, -1) + p.rotated(tilt))), COAT.lightened(0.16), 2.2)
+	draw_line(brim + Vector2(-10.5, -3).rotated(tilt), brim + Vector2(10.5, -3).rotated(tilt), Game.BLOOD, 3.6, true)
+	draw_polyline(PackedVector2Array([brim + Vector2(-21, -2).rotated(tilt), brim + Vector2(-12, -5.5).rotated(tilt)]), Color(1.0, 0.86, 0.66, 0.6), 1.3, true)
 
 
 func _draw_slash() -> void:
@@ -227,13 +251,27 @@ func _draw_slash() -> void:
 	var origin := Vector2(0, -22)
 	Ink.crescent(self, sweep, spread, reach * (0.4 + 0.3 * (1.0 - t)), reach, Color(Game.GOLD if _heavy else Game.BLOOD, t * 0.75), origin)
 	Ink.crescent(self, sweep, spread * 0.9, reach * 0.74, reach - 4.0, Color(Game.BONE, t), origin)
+	# Speed lines trailing the blade.
+	for i in 4:
+		var radius := reach * (0.62 + 0.11 * i)
+		var from := sweep - _slash_side * spread * (0.9 - 0.12 * i)
+		draw_arc(origin, radius, from, from + _slash_side * spread * (0.5 + 0.2 * i), 14, Color(1, 1, 1, t * 0.35), 1.4, true)
 
 
 func _draw_scarf() -> void:
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in SCARF_POINTS:
+		var next := _scarf[mini(i + 1, SCARF_POINTS - 1)] - _scarf[maxi(i - 1, 0)]
+		var side := next.normalized().orthogonal() * lerpf(5.5, 2.6, float(i) / SCARF_POINTS)
+		left.append(_scarf[i] - global_position + side)
+		right.append(_scarf[i] - global_position - side)
 	for i in SCARF_POINTS - 1:
-		var width := lerpf(11.0, 4.0, float(i) / SCARF_POINTS)
-		draw_line(_scarf[i] - global_position, _scarf[i + 1] - global_position,
-			Game.BLOOD.darkened(0.03 * i), width, true)
+		draw_line((left[i] + right[i]) / 2.0, (left[i + 1] + right[i + 1]) / 2.0, Game.INK, left[i].distance_to(right[i]) + 3.5, true)
+	for i in SCARF_POINTS - 1:
+		var shade := Game.BLOOD.darkened(0.16 if i % 2 else 0.0)
+		draw_line((left[i] + right[i]) / 2.0, (left[i + 1] + right[i + 1]) / 2.0, shade, left[i].distance_to(right[i]), true)
+		draw_line(left[i], left[i + 1], Game.BLOOD.lightened(0.25), 1.2, true)
 
 
 func _draw_sword(bob: float) -> void:

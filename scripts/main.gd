@@ -235,8 +235,9 @@ func _set_state(state: State) -> void:
 		_screens[key].visible = key == state
 	var in_menu := state in [State.TITLE, State.HOW, State.MODE] or (state == State.SETTINGS and _before_settings == State.TITLE)
 	%Hud.visible = not in_menu and state not in [State.BOON, State.ENDED]
-	%Shade.visible = state != State.FIGHT
-	%Shade.color.a = 0.84 if in_menu else 0.78
+	%TitleScene.visible = in_menu
+	%TitleScene.dim = 0.0 if state == State.TITLE else 1.0
+	%Shade.visible = state != State.FIGHT and not in_menu
 	%Best.text = tr("BEST") % Game.best_score if Game.best_score > 0 else ""
 	if state == State.FIGHT:
 		get_viewport().gui_release_focus()

@@ -1,4 +1,4 @@
-# Unnerve
+# Cower
 
 A one-room arena fighter where fear is a weapon. Enemies feel brave or scared depending on their health, their friends and how frightening you are. Scare them enough and they drop their swords and run.
 
@@ -84,4 +84,4 @@ Checks that memberships always sum to 1, and that more health, more friends or l
 
 ## Credits
 
-Fonts: Cinzel and Spectral (SIL Open Font License). Art is drawn in code and all sound is synthesised. Built with help from Claude (Anthropic).
+Fonts: Cinzel and Spectral (SIL Open Font License). Characters are drawn in code, the backgrounds are painted by the scripts in `tools/`, and all sound is synthesised. Built with help from Claude (Anthropic).

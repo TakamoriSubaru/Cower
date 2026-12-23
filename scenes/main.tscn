@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/ui/how_to.gd" id="how"]
 [ext_resource type="Script" path="res://scripts/ui/nerve_graph.gd" id="graph"]
 [ext_resource type="Script" path="res://scripts/ui/vignette.gd" id="vig"]
+[ext_resource type="Script" path="res://scripts/ui/title_scene.gd" id="scene"]
 
 [node name="Main" type="Node"]
 process_mode = 3
@@ -54,6 +55,14 @@ mouse_filter = 2
 script = ExtResource("mind")
 world = NodePath("../../World")
 
+[node name="TitleScene" type="Control" parent="Ui"]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("scene")
+
 [node name="Shade" type="ColorRect" parent="Ui"]
 unique_name_in_owner = true
 anchors_preset = 15
@@ -71,10 +80,10 @@ mouse_filter = 2
 theme = ExtResource("theme")
 
 [node name="Mask" type="Control" parent="Ui/Title"]
-offset_left = 716.0
-offset_top = 130.0
-offset_right = 1186.0
-offset_bottom = 600.0
+offset_left = 700.0
+offset_top = 150.0
+offset_right = 1170.0
+offset_bottom = 620.0
 mouse_filter = 2
 script = ExtResource("mask")
 
@@ -89,7 +98,7 @@ theme_override_constants/separation = 9
 theme_override_colors/font_color = Color(0.91, 0.863, 0.769, 1.0)
 theme_override_fonts/font = ExtResource("font")
 theme_override_font_sizes/font_size = 104
-text = "Unnerve"
+text = "Cower"
 auto_translate_mode = 2
 
 [node name="Tagline" type="Label" parent="Ui/Title/Menu"]
