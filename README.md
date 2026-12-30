@@ -11,9 +11,14 @@ A one-room arena fighter where fear is a weapon. Enemies feel brave or scared de
 | Platforms | Web, Windows, Linux |
 | Length | Tutorial, 12 waves, 3 bosses |
 | Languages | English, Indonesian |
-| My role | *fill in* |
-| Time to make | *fill in* |
+| My role | Design and direction. Solo project, code written with Claude (AI) |
 | Contact | github.com/TakamoriSubaru |
+
+## How to run
+
+1. Install Godot 4.8 (standard version).
+2. In the Project Manager click **Import** and choose `project.godot`.
+3. Press **F5**.
 
 ## Controls
 
@@ -56,6 +61,14 @@ Press Tab in a fight to see the memberships, the rules that fired and the result
 
 ![Mind View](docs/mind_view.png)
 
+## Technical highlights
+
+- **Fear as fuzzy logic.** 27 rules turn health, friends and dread into one value: [`fuzzy_nerve.gd`](scripts/ai/fuzzy_nerve.gd).
+- **No flickering moods.** Each mood starts and ends at different values: `_update_mood()` in [`enemy.gd`](scripts/actors/enemy.gd).
+- **AI you can see.** Mind View draws the live inputs and strongest rules: [`mind_view.gd`](scripts/ui/mind_view.gd).
+
+The method is the same as in a paper I co-authored, "Shared Fuzzy Logic for Emotional NPC Behavior in Top-Down Games" ([code](https://github.com/TakamoriSubaru/Shared-Fuzzy-Logic-NPC-TopDown-Games)).
+
 ## Where things are
 
 | File | What it does |
@@ -84,4 +97,4 @@ Checks that memberships always sum to 1, and that more health, more friends or l
 
 ## Credits
 
-Fonts: Cinzel and Spectral (SIL Open Font License). Characters are drawn in code, the backgrounds are painted by the scripts in `tools/`, and all sound is synthesised. Built with help from Claude (Anthropic).
+Fonts: Cinzel and Spectral (SIL Open Font License). Characters are drawn in code, the backgrounds are painted by the scripts in `tools/`, and all sound is synthesised. Code, art, sound and text were made with Claude (Anthropic), directed by me.

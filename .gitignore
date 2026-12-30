@@ -1,3 +1,18 @@
+# Godot cache
 .godot/
+
+# Exported games
 build/
+*.exe
+*.x86_64
+*.pck
+*.zip
+
+# Export passwords and keys
+export_credentials.cfg
+*.keystore
+
+# Temporary files
 *.tmp
+.DS_Store
+.vscode/
